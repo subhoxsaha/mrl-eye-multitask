@@ -16,11 +16,18 @@
             <span class="subline" id="status-text">Initializing runtime…</span>
           </div>
           <span class="pill" id="ep-badge">Loading…</span>
-          <span class="pill muted" id="spec-badge">MobileNetV3-Small · 96×96 · 6 heads</span>
         </div>
+
+        <nav class="nav-tabs" aria-label="Primary sections">
+          <button class="nav-tab active" type="button" data-tab="live" aria-selected="true">Live</button>
+          <button class="nav-tab" type="button" data-tab="benchmarks" aria-selected="false">Benchmarks</button>
+          <button class="nav-tab" type="button" data-tab="specs" aria-selected="false">Specs</button>
+        </nav>
+
         <div class="metrics-strip">
           <span class="metric"><strong id="fps-val">--</strong><small>FPS</small></span>
           <span class="metric"><strong id="infer-val">--</strong><small>Infer ms</small></span>
+          <span class="metric"><strong id="detect-val">--</strong><small>Detect ms</small></span>
           <span class="metric"><strong id="res-val">--</strong><small>Input</small></span>
         </div>
       </header>
@@ -30,128 +37,204 @@
         <button id="banner-close" class="banner-close" type="button" aria-label="Dismiss notice">×</button>
       </div>
 
-      <main class="workspace">
-        <section class="stage-card">
-          <div class="canvas-wrap">
-            <canvas id="stage" width="960" height="540"></canvas>
+      <!-- TAB 1: ONE-SCREEN LIVE DETECTOR -->
+      <main class="view-panel active" id="tab-live">
+        <div class="workspace">
+          <section class="stage-card">
+            <div class="canvas-wrap">
+              <canvas id="stage" width="960" height="540"></canvas>
+              <div class="stage-pill hidden" id="stage-pill" role="status"></div>
 
-            <div class="stage-pill hidden" id="stage-pill" role="status"></div>
-
-            <div class="empty-overlay" id="empty-overlay">
-              <div class="overlay-card" id="overlay-card">
-                <div class="spinner" id="overlay-spinner" aria-hidden="true"></div>
-                <p class="overlay-title" id="overlay-title">Loading WebGPU &amp; Eye Detector…</p>
-                <p class="overlay-sub" id="overlay-sub">Preparing ONNX Runtime Web and MediaPipe FaceLandmarker</p>
-                <div class="progress-track" id="progress-track">
-                  <div class="progress-fill" id="progress-fill"></div>
+              <div class="empty-overlay" id="empty-overlay">
+                <div class="overlay-card" id="overlay-card">
+                  <div class="spinner" id="overlay-spinner" aria-hidden="true"></div>
+                  <p class="overlay-title" id="overlay-title">Loading WebGPU &amp; Eye Detector…</p>
+                  <p class="overlay-sub" id="overlay-sub">Preparing ONNX Runtime Web and MediaPipe FaceLandmarker</p>
+                  <div class="progress-track" id="progress-track">
+                    <div class="progress-fill" id="progress-fill"></div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="controls">
-            <button id="btn-cam" class="primary" type="button" disabled>Loading…</button>
-            <button id="btn-facing" class="secondary" type="button" disabled>Camera: Front</button>
-            <button id="btn-mirror" class="secondary" type="button" aria-pressed="true">Mirror: On</button>
-            <button id="btn-reset" class="secondary" type="button">Reset</button>
-            <label class="upload-btn secondary is-disabled" id="upload-label">
-              Upload Image
-              <input id="file-input" type="file" accept="image/*" hidden disabled />
-            </label>
-          </div>
-        </section>
-
-        <aside class="sidebar">
-          <div class="card">
-            <div class="card-head">
-              <h2>Eye State</h2>
-              <span class="state-chip" id="tracking-chip">Idle</span>
-            </div>
-            <div class="eye-readout" id="readout-left">
-              <div class="eye-head">
-                <span>Left Eye <small class="dim" id="box-left-dim"></small></span>
-                <strong id="state-left">--</strong>
-              </div>
-              <div class="bar"><div class="bar-fill" id="bar-left"></div></div>
-            </div>
-            <div class="eye-readout" id="readout-right">
-              <div class="eye-head">
-                <span>Right Eye <small class="dim" id="box-right-dim"></small></span>
-                <strong id="state-right">--</strong>
-              </div>
-              <div class="bar"><div class="bar-fill" id="bar-right"></div></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Eye Crops (96×96)</h2>
-              <span class="dim" id="mode-chip">Grayscale [0,1]</span>
-            </div>
-            <div class="crops-grid">
-              <div class="crop-box">
-                <canvas id="crop-left" width="96" height="96"></canvas>
-                <span class="crop-label" id="crop-left-tag">L Eye</span>
-              </div>
-              <div class="crop-box">
-                <canvas id="crop-right" width="96" height="96"></canvas>
-                <span class="crop-label" id="crop-right-tag">R Eye</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <h2>Attributes</h2>
-            <dl class="attr-list" id="attr-list">
-              <div>
-                <dt>Glasses</dt>
-                <dd><span id="attr-glasses">--</span></dd>
-              </div>
-              <div>
-                <dt>Reflection</dt>
-                <dd><span id="attr-reflection">--</span></dd>
-              </div>
-              <div>
-                <dt>Lighting</dt>
-                <dd><span id="attr-lighting">--</span></dd>
-              </div>
-              <div>
-                <dt>Gender <small class="dim">(dataset attr)</small></dt>
-                <dd><span id="attr-gender">--</span></dd>
-              </div>
-              <div>
-                <dt>Sensor</dt>
-                <dd><span id="attr-sensor">--</span></dd>
-              </div>
-            </dl>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Model &amp; Runtime</h2>
-              <span class="dim" id="runtime-ep">--</span>
-            </div>
-            <div class="model-picker">
-              <select id="model-select" aria-label="Select ONNX model" disabled></select>
-              <label class="upload-btn secondary small-btn is-disabled" id="onnx-label" title="Load a local .onnx file in browser">
-                Load .onnx
-                <input id="onnx-input" type="file" accept=".onnx" hidden disabled />
+            <div class="controls">
+              <button id="btn-cam" class="primary" type="button" disabled>Loading…</button>
+              <button id="btn-facing" class="secondary" type="button" disabled>Front Cam</button>
+              <button id="btn-mirror" class="secondary" type="button" aria-pressed="true">Mirror: On</button>
+              <button id="btn-reset" class="secondary" type="button">Reset</button>
+              <label class="upload-btn secondary is-disabled" id="upload-label">
+                Upload Image
+                <input id="file-input" type="file" accept="image/*" hidden disabled />
               </label>
             </div>
-            <p class="model-desc" id="model-desc">Loading model registry…</p>
-            <div class="spec-grid">
-              <div><span>Tensor</span><strong id="spec-input">[N, 3, 96, 96]</strong></div>
-              <div><span>Outputs</span><strong id="spec-outputs">6 heads</strong></div>
-              <div><span>Detect</span><strong id="detect-val">-- ms</strong></div>
+          </section>
+
+          <aside class="sidebar">
+            <div class="card">
+              <div class="card-head">
+                <h2>Model</h2>
+                <span class="dim" id="runtime-ep">--</span>
+              </div>
+              <div class="model-picker">
+                <select id="model-select" aria-label="Select ONNX model" disabled></select>
+                <label class="upload-btn secondary small-btn is-disabled" id="onnx-label" title="Load a local .onnx file">
+                  Load .onnx
+                  <input id="onnx-input" type="file" accept=".onnx" hidden disabled />
+                </label>
+              </div>
+              <p class="model-desc" id="model-desc">Loading model registry…</p>
             </div>
-          </div>
-        </aside>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Eyes &amp; Crops (96×96)</h2>
+                <span class="state-chip" id="tracking-chip">Idle</span>
+              </div>
+              <div class="eyes-dual">
+                <div class="eye-col">
+                  <div class="crop-frame">
+                    <canvas id="crop-left" width="96" height="96"></canvas>
+                    <span class="crop-badge" id="crop-left-tag">L</span>
+                  </div>
+                  <div class="eye-meta">
+                    <div class="eye-row"><span>Left <small class="dim" id="box-left-dim"></small></span><strong id="state-left">--</strong></div>
+                    <div class="bar"><div class="bar-fill" id="bar-left"></div></div>
+                  </div>
+                </div>
+                <div class="eye-col">
+                  <div class="crop-frame">
+                    <canvas id="crop-right" width="96" height="96"></canvas>
+                    <span class="crop-badge" id="crop-right-tag">R</span>
+                  </div>
+                  <div class="eye-meta">
+                    <div class="eye-row"><span>Right <small class="dim" id="box-right-dim"></small></span><strong id="state-right">--</strong></div>
+                    <div class="bar"><div class="bar-fill" id="bar-right"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Attributes</h2>
+                <span class="dim" id="mode-chip">Grayscale [0,1]</span>
+              </div>
+              <dl class="attr-list" id="attr-list">
+                <div><dt>Glasses</dt><dd id="attr-glasses">--</dd></div>
+                <div><dt>Reflection</dt><dd id="attr-reflection">--</dd></div>
+                <div><dt>Lighting</dt><dd id="attr-lighting">--</dd></div>
+                <div><dt>Gender <small class="dim">(dataset)</small></dt><dd id="attr-gender">--</dd></div>
+                <div><dt>Sensor</dt><dd id="attr-sensor">--</dd></div>
+              </dl>
+            </div>
+          </aside>
+        </div>
       </main>
 
-      <footer class="footer">
-        <span>100% client-side browser inference — no video or images leave your device.</span>
-        <span>Dataset attribute classifier (not medical diagnosis).</span>
-      </footer>
+      <!-- TAB 2: BENCHMARKS -->
+      <section class="view-panel" id="tab-benchmarks">
+        <div class="scroll-page">
+          <div class="card">
+            <div class="card-head">
+              <h2>Model Benchmark — Held-out Test Split (12,750 Images · 5 Subjects)</h2>
+              <span class="dim" id="bench-meta">Loading benchmark_results…</span>
+            </div>
+            <div class="table-wrap">
+              <table class="bench-table" id="bench-table">
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Size</th>
+                    <th>Eye Acc</th>
+                    <th>Eye F1</th>
+                    <th>Eye AUC</th>
+                    <th>Glasses F1</th>
+                    <th>Refl F1</th>
+                    <th>Light F1</th>
+                    <th>CPU B=2</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="bench-tbody"></tbody>
+              </table>
+            </div>
+            <p class="bench-note">
+              * <strong>experiment_v1_best</strong> was trained on the initial unstratified split (3 test subjects overlapped training; unseen female subject gender AUC was 0.4877).
+              <strong>experiment_v2_best</strong> and <strong>experiment_60_best</strong> share identical Epoch 5 weights with strict zero subject overlap.
+            </p>
+          </div>
+
+          <div class="bench-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2>Per-Subject Eye State (Active / Selected Model)</h2>
+                <span class="dim" id="bench-subj-title">--</span>
+              </div>
+              <div class="table-wrap">
+                <table class="bench-table">
+                  <thead>
+                    <tr>
+                      <th>Subject</th>
+                      <th>Images</th>
+                      <th>Eye Accuracy</th>
+                      <th>Macro-F1</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bench-subj-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>ONNX Runtime CPU Latency</h2>
+                <span class="dim">150 runs · 20 warmup</span>
+              </div>
+              <div class="table-wrap">
+                <table class="bench-table">
+                  <thead>
+                    <tr>
+                      <th>Batch Size</th>
+                      <th>Mean</th>
+                      <th>p95</th>
+                      <th>Throughput</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bench-lat-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SPECS & PRIVACY -->
+      <section class="view-panel" id="tab-specs">
+        <div class="scroll-page">
+          <div class="specs-cards">
+            <div class="card">
+              <h2>Model Contract</h2>
+              <dl class="attr-list">
+                <div><dt>Backbone</dt><dd>MobileNetV3-Small (3.58 MB ONNX)</dd></div>
+                <div><dt>Input Tensor</dt><dd id="spec-input">[N, 3, 96, 96] float32 in [0, 1]</dd></div>
+                <div><dt>Normalization</dt><dd>BT.601 Grayscale replicated 3× (no mean/std)</dd></div>
+                <div><dt>Output Heads</dt><dd id="spec-outputs">gender, glasses, eye_state, reflection, lighting, sensor</dd></div>
+                <div><dt>Active Runtime</dt><dd id="spec-badge">MobileNetV3-Small · 96×96 · 6 heads</dd></div>
+              </dl>
+            </div>
+            <div class="card">
+              <h2>Browser Execution &amp; Security</h2>
+              <dl class="attr-list">
+                <div><dt>Inference Location</dt><dd>100% Client-Side (WebGPU GPU / WASM CPU)</dd></div>
+                <div><dt>Eye Localization</dt><dd>MediaPipe FaceLandmarker + One-Euro Filter</dd></div>
+                <div><dt>Privacy</dt><dd>Zero frames or images uploaded to any server</dd></div>
+                <div><dt>Permissions Policy</dt><dd>camera=(self), microphone=(), geolocation=()</dd></div>
+                <div><dt>Note</dt><dd>Dataset attribute classifier — not medical diagnosis</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <video id="webcam" playsinline muted hidden></video>

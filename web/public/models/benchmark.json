@@ -1,0 +1,662 @@
+{
+  "test_split": {
+    "images": 12750,
+    "subjects": [
+      "s0008",
+      "s0010",
+      "s0014",
+      "s0017",
+      "s0021"
+    ]
+  },
+  "models": [
+    {
+      "id": "experiment_v2_best",
+      "name": "Experiment v2 (Best \u00b7 Ep 5 \u00b7 97.3% Val)",
+      "description": "Balanced subject split, eye_state-monitored checkpoint",
+      "file": "web/public/models/eye_model.onnx",
+      "size_mb": 3.584,
+      "eval_seconds": 2.25,
+      "tasks": {
+        "gender": {
+          "accuracy": 0.92651,
+          "macro_f1": 0.81918,
+          "confusion_matrix": [
+            [
+              10818,
+              284
+            ],
+            [
+              653,
+              995
+            ]
+          ],
+          "roc_auc": 0.94343
+        },
+        "glasses": {
+          "accuracy": 0.99835,
+          "macro_f1": 0.99776,
+          "confusion_matrix": [
+            [
+              9639,
+              10
+            ],
+            [
+              11,
+              3090
+            ]
+          ],
+          "roc_auc": 0.99996
+        },
+        "eye_state": {
+          "accuracy": 0.98392,
+          "macro_f1": 0.98392,
+          "confusion_matrix": [
+            [
+              6344,
+              41
+            ],
+            [
+              164,
+              6201
+            ]
+          ],
+          "roc_auc": 0.99877
+        },
+        "reflection": {
+          "accuracy": 0.87004,
+          "macro_f1": 0.76397,
+          "confusion_matrix": [
+            [
+              8519,
+              108,
+              521
+            ],
+            [
+              36,
+              1241,
+              330
+            ],
+            [
+              40,
+              622,
+              1333
+            ]
+          ]
+        },
+        "lighting": {
+          "accuracy": 0.69647,
+          "macro_f1": 0.67411,
+          "confusion_matrix": [
+            [
+              6110,
+              1616
+            ],
+            [
+              2254,
+              2770
+            ]
+          ],
+          "roc_auc": 0.78562
+        },
+        "sensor": {
+          "accuracy": 0.99545,
+          "macro_f1": 0.99262,
+          "confusion_matrix": [
+            [
+              9961,
+              47,
+              7
+            ],
+            [
+              0,
+              1614,
+              0
+            ],
+            [
+              4,
+              0,
+              1117
+            ]
+          ]
+        }
+      },
+      "per_subject_eye_state": {
+        "s0008": {
+          "n": 832,
+          "accuracy": 0.99639,
+          "macro_f1": 0.4991
+        },
+        "s0010": {
+          "n": 399,
+          "accuracy": 0.98747,
+          "macro_f1": 0.97822
+        },
+        "s0014": {
+          "n": 8884,
+          "accuracy": 0.99415,
+          "macro_f1": 0.99401
+        },
+        "s0017": {
+          "n": 1648,
+          "accuracy": 1.0,
+          "macro_f1": 1.0
+        },
+        "s0021": {
+          "n": 987,
+          "accuracy": 0.85309,
+          "macro_f1": 0.77226
+        }
+      },
+      "latency_cpu_ort": {
+        "1": {
+          "mean_ms": 0.413,
+          "p50_ms": 0.412,
+          "p95_ms": 0.431,
+          "p99_ms": 0.448,
+          "throughput_ips": 2418.6
+        },
+        "2": {
+          "mean_ms": 0.477,
+          "p50_ms": 0.463,
+          "p95_ms": 0.576,
+          "p99_ms": 0.645,
+          "throughput_ips": 4188.6
+        },
+        "32": {
+          "mean_ms": 2.923,
+          "p50_ms": 2.789,
+          "p95_ms": 3.56,
+          "p99_ms": 3.83,
+          "throughput_ips": 10947.6
+        }
+      }
+    },
+    {
+      "id": "experiment_60_best",
+      "name": "Experiment 60-Epoch (Best \u00b7 Ep 5)",
+      "description": "60-epoch run best eye_state checkpoint",
+      "file": "web/public/models/eye_model_60ep_best.onnx",
+      "size_mb": 3.584,
+      "eval_seconds": 1.84,
+      "tasks": {
+        "gender": {
+          "accuracy": 0.92651,
+          "macro_f1": 0.81918,
+          "confusion_matrix": [
+            [
+              10818,
+              284
+            ],
+            [
+              653,
+              995
+            ]
+          ],
+          "roc_auc": 0.94343
+        },
+        "glasses": {
+          "accuracy": 0.99835,
+          "macro_f1": 0.99776,
+          "confusion_matrix": [
+            [
+              9639,
+              10
+            ],
+            [
+              11,
+              3090
+            ]
+          ],
+          "roc_auc": 0.99996
+        },
+        "eye_state": {
+          "accuracy": 0.98392,
+          "macro_f1": 0.98392,
+          "confusion_matrix": [
+            [
+              6344,
+              41
+            ],
+            [
+              164,
+              6201
+            ]
+          ],
+          "roc_auc": 0.99877
+        },
+        "reflection": {
+          "accuracy": 0.87004,
+          "macro_f1": 0.76397,
+          "confusion_matrix": [
+            [
+              8519,
+              108,
+              521
+            ],
+            [
+              36,
+              1241,
+              330
+            ],
+            [
+              40,
+              622,
+              1333
+            ]
+          ]
+        },
+        "lighting": {
+          "accuracy": 0.69647,
+          "macro_f1": 0.67411,
+          "confusion_matrix": [
+            [
+              6110,
+              1616
+            ],
+            [
+              2254,
+              2770
+            ]
+          ],
+          "roc_auc": 0.78562
+        },
+        "sensor": {
+          "accuracy": 0.99545,
+          "macro_f1": 0.99262,
+          "confusion_matrix": [
+            [
+              9961,
+              47,
+              7
+            ],
+            [
+              0,
+              1614,
+              0
+            ],
+            [
+              4,
+              0,
+              1117
+            ]
+          ]
+        }
+      },
+      "per_subject_eye_state": {
+        "s0008": {
+          "n": 832,
+          "accuracy": 0.99639,
+          "macro_f1": 0.4991
+        },
+        "s0010": {
+          "n": 399,
+          "accuracy": 0.98747,
+          "macro_f1": 0.97822
+        },
+        "s0014": {
+          "n": 8884,
+          "accuracy": 0.99415,
+          "macro_f1": 0.99401
+        },
+        "s0017": {
+          "n": 1648,
+          "accuracy": 1.0,
+          "macro_f1": 1.0
+        },
+        "s0021": {
+          "n": 987,
+          "accuracy": 0.85309,
+          "macro_f1": 0.77226
+        }
+      },
+      "latency_cpu_ort": {
+        "1": {
+          "mean_ms": 0.369,
+          "p50_ms": 0.357,
+          "p95_ms": 0.44,
+          "p99_ms": 0.569,
+          "throughput_ips": 2713.2
+        },
+        "2": {
+          "mean_ms": 0.481,
+          "p50_ms": 0.468,
+          "p95_ms": 0.549,
+          "p99_ms": 0.714,
+          "throughput_ips": 4154.5
+        },
+        "32": {
+          "mean_ms": 3.345,
+          "p50_ms": 3.318,
+          "p95_ms": 3.619,
+          "p99_ms": 3.818,
+          "throughput_ips": 9567.1
+        }
+      }
+    },
+    {
+      "id": "experiment_60_last",
+      "name": "Experiment 60-Epoch (Final \u00b7 Ep 50)",
+      "description": "Final epoch checkpoint from 60-epoch schedule",
+      "file": "web/public/models/eye_model_60ep_last.onnx",
+      "size_mb": 3.584,
+      "eval_seconds": 1.93,
+      "tasks": {
+        "gender": {
+          "accuracy": 0.91294,
+          "macro_f1": 0.7713,
+          "confusion_matrix": [
+            [
+              10837,
+              265
+            ],
+            [
+              845,
+              803
+            ]
+          ],
+          "roc_auc": 0.93965
+        },
+        "glasses": {
+          "accuracy": 0.99631,
+          "macro_f1": 0.99499,
+          "confusion_matrix": [
+            [
+              9626,
+              23
+            ],
+            [
+              24,
+              3077
+            ]
+          ],
+          "roc_auc": 0.99959
+        },
+        "eye_state": {
+          "accuracy": 0.9851,
+          "macro_f1": 0.9851,
+          "confusion_matrix": [
+            [
+              6356,
+              29
+            ],
+            [
+              161,
+              6204
+            ]
+          ],
+          "roc_auc": 0.99856
+        },
+        "reflection": {
+          "accuracy": 0.84204,
+          "macro_f1": 0.71392,
+          "confusion_matrix": [
+            [
+              8667,
+              21,
+              460
+            ],
+            [
+              456,
+              856,
+              295
+            ],
+            [
+              424,
+              358,
+              1213
+            ]
+          ]
+        },
+        "lighting": {
+          "accuracy": 0.65733,
+          "macro_f1": 0.63922,
+          "confusion_matrix": [
+            [
+              5619,
+              2107
+            ],
+            [
+              2262,
+              2762
+            ]
+          ],
+          "roc_auc": 0.75642
+        },
+        "sensor": {
+          "accuracy": 0.99765,
+          "macro_f1": 0.99591,
+          "confusion_matrix": [
+            [
+              9996,
+              19,
+              0
+            ],
+            [
+              0,
+              1614,
+              0
+            ],
+            [
+              11,
+              0,
+              1110
+            ]
+          ]
+        }
+      },
+      "per_subject_eye_state": {
+        "s0008": {
+          "n": 832,
+          "accuracy": 0.99159,
+          "macro_f1": 0.49789
+        },
+        "s0010": {
+          "n": 399,
+          "accuracy": 0.97494,
+          "macro_f1": 0.95405
+        },
+        "s0014": {
+          "n": 8884,
+          "accuracy": 0.9928,
+          "macro_f1": 0.99264
+        },
+        "s0017": {
+          "n": 1648,
+          "accuracy": 0.99939,
+          "macro_f1": 0.99905
+        },
+        "s0021": {
+          "n": 987,
+          "accuracy": 0.89058,
+          "macro_f1": 0.81964
+        }
+      },
+      "latency_cpu_ort": {
+        "1": {
+          "mean_ms": 0.367,
+          "p50_ms": 0.351,
+          "p95_ms": 0.474,
+          "p99_ms": 0.536,
+          "throughput_ips": 2727.1
+        },
+        "2": {
+          "mean_ms": 0.462,
+          "p50_ms": 0.449,
+          "p95_ms": 0.518,
+          "p99_ms": 0.64,
+          "throughput_ips": 4326.8
+        },
+        "32": {
+          "mean_ms": 2.854,
+          "p50_ms": 2.756,
+          "p95_ms": 3.276,
+          "p99_ms": 3.461,
+          "throughput_ips": 11211.5
+        }
+      }
+    },
+    {
+      "id": "experiment_v1_best",
+      "name": "Baseline v1 (Ep 1)",
+      "description": "Initial baseline run checkpoint",
+      "file": "web/public/models/eye_model_v1.onnx",
+      "size_mb": 3.584,
+      "eval_seconds": 1.75,
+      "tasks": {
+        "gender": {
+          "accuracy": 0.83773,
+          "macro_f1": 0.45824,
+          "confusion_matrix": [
+            [
+              10676,
+              426
+            ],
+            [
+              1643,
+              5
+            ]
+          ],
+          "roc_auc": 0.48773
+        },
+        "glasses": {
+          "accuracy": 0.99827,
+          "macro_f1": 0.99765,
+          "confusion_matrix": [
+            [
+              9643,
+              6
+            ],
+            [
+              16,
+              3085
+            ]
+          ],
+          "roc_auc": 0.9999
+        },
+        "eye_state": {
+          "accuracy": 0.99051,
+          "macro_f1": 0.99051,
+          "confusion_matrix": [
+            [
+              6349,
+              36
+            ],
+            [
+              85,
+              6280
+            ]
+          ],
+          "roc_auc": 0.99958
+        },
+        "reflection": {
+          "accuracy": 0.89043,
+          "macro_f1": 0.77421,
+          "confusion_matrix": [
+            [
+              9015,
+              37,
+              96
+            ],
+            [
+              206,
+              1286,
+              115
+            ],
+            [
+              240,
+              703,
+              1052
+            ]
+          ]
+        },
+        "lighting": {
+          "accuracy": 0.81239,
+          "macro_f1": 0.78839,
+          "confusion_matrix": [
+            [
+              7326,
+              400
+            ],
+            [
+              1992,
+              3032
+            ]
+          ],
+          "roc_auc": 0.90361
+        },
+        "sensor": {
+          "accuracy": 0.988,
+          "macro_f1": 0.97305,
+          "confusion_matrix": [
+            [
+              9974,
+              13,
+              28
+            ],
+            [
+              0,
+              1614,
+              0
+            ],
+            [
+              95,
+              17,
+              1009
+            ]
+          ]
+        }
+      },
+      "per_subject_eye_state": {
+        "s0008": {
+          "n": 832,
+          "accuracy": 1.0,
+          "macro_f1": 0.5
+        },
+        "s0010": {
+          "n": 399,
+          "accuracy": 0.98747,
+          "macro_f1": 0.97797
+        },
+        "s0014": {
+          "n": 8884,
+          "accuracy": 0.98818,
+          "macro_f1": 0.98793
+        },
+        "s0017": {
+          "n": 1648,
+          "accuracy": 0.99939,
+          "macro_f1": 0.99905
+        },
+        "s0021": {
+          "n": 987,
+          "accuracy": 0.98987,
+          "macro_f1": 0.97814
+        }
+      },
+      "latency_cpu_ort": {
+        "1": {
+          "mean_ms": 0.356,
+          "p50_ms": 0.35,
+          "p95_ms": 0.405,
+          "p99_ms": 0.487,
+          "throughput_ips": 2806.2
+        },
+        "2": {
+          "mean_ms": 0.478,
+          "p50_ms": 0.459,
+          "p95_ms": 0.586,
+          "p99_ms": 0.74,
+          "throughput_ips": 4182.1
+        },
+        "32": {
+          "mean_ms": 3.373,
+          "p50_ms": 3.368,
+          "p95_ms": 4.041,
+          "p99_ms": 4.826,
+          "throughput_ips": 9486.7
+        }
+      }
+    }
+  ]
+}

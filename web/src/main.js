@@ -17,6 +17,7 @@ const APP_TITLE = import.meta.env.VITE_APP_TITLE || "MRL Eye Multi-Task";
 const PREFERRED_EP = (import.meta.env.VITE_EXECUTION_PROVIDER || "auto").toLowerCase();
 const DEFAULT_MODEL_URL = import.meta.env.VITE_MODEL_URL || "./models/eye_model.onnx";
 const MODELS_MANIFEST_URL = import.meta.env.VITE_MODELS_MANIFEST_URL || "./models/models.json";
+const BENCHMARK_URL = "./models/benchmark.json";
 const LABEL_MAPS_URL = import.meta.env.VITE_LABEL_MAPS_URL || "./models/label_maps.json";
 
 const els = {
@@ -73,6 +74,17 @@ const els = {
     gender: document.getElementById("attr-gender"),
     sensor: document.getElementById("attr-sensor"),
   },
+  navTabs: Array.from(document.querySelectorAll(".nav-tab")),
+  viewPanels: {
+    live: document.getElementById("tab-live"),
+    benchmarks: document.getElementById("tab-benchmarks"),
+    specs: document.getElementById("tab-specs"),
+  },
+  benchMeta: document.getElementById("bench-meta"),
+  benchTbody: document.getElementById("bench-tbody"),
+  benchSubjTitle: document.getElementById("bench-subj-title"),
+  benchSubjTbody: document.getElementById("bench-subj-tbody"),
+  benchLatTbody: document.getElementById("bench-lat-tbody"),
 };
 
 if (els.appTitle) {
@@ -91,9 +103,11 @@ let session = null;
 let appReady = false;
 let sessionBusy = false;
 let activeEP = "none";
+let activeModelId = null;
 let labelMaps = null;
 let invMaps = null;
 let modelRegistry = [];
+let benchmarkData = null;
 let streaming = false;
 let facingMode = "user";
 let mirror = true;
@@ -103,6 +117,21 @@ let fpsEma = 0;
 let inferEma = 0;
 let detectEma = 0;
 let smoothedProbs = {};
+
+function switchTab(tabName) {
+  for (const btn of els.navTabs) {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  }
+  for (const [key, panel] of Object.entries(els.viewPanels)) {
+    panel?.classList.toggle("active", key === tabName);
+  }
+}
+
+for (const btn of els.navTabs) {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+}
 
 function resolveAssetUrl(relPath) {
   if (/^https?:\/\//i.test(relPath)) return relPath;
@@ -191,7 +220,7 @@ function setUIState(state, detail = {}) {
     els.dot.classList.add("ready");
     els.epBadge.classList.add(activeEP === "WebGPU" ? "ready" : "warn");
     els.epBadge.textContent = activeEP;
-    els.runtimeEp.textContent = activeEP === "WebGPU" ? "WebGPU (Local GPU)" : "WASM (Local CPU Fallback)";
+    els.runtimeEp.textContent = activeEP === "WebGPU" ? "WebGPU (GPU)" : "WASM (CPU)";
     els.statusText.textContent = "Ready · Client-side inference";
     els.overlaySpinner.classList.add("hidden");
     els.progressTrack.classList.add("hidden");
@@ -335,7 +364,6 @@ function drawEyeBox(ctx, rect, label, isOpen) {
   const boxH = y2 - y1;
 
   ctx.save();
-  // Subtle translucent fill tint + crisp outer frame + corner brackets
   ctx.fillStyle = isOpen ? "rgba(34, 229, 139, 0.06)" : "rgba(255, 148, 54, 0.08)";
   ctx.fillRect(x1, y1, boxW, boxH);
 
@@ -395,20 +423,20 @@ function updateEyeUI(side, info, rect = null, placeholder = "--") {
     stateEl.style.color = "";
     barEl.style.width = "0%";
     cropEl.style.borderColor = "#171b24";
-    tagEl.textContent = isLeft ? "L Eye" : "R Eye";
+    tagEl.textContent = isLeft ? "L" : "R";
     dimEl.textContent = "";
     return;
   }
 
   const isOpen = info.raw === "1";
   const color = isOpen ? "#22e58b" : "#ff9436";
-  stateEl.textContent = `${info.name.toUpperCase()} (${info.conf.toFixed(0)}%)`;
+  stateEl.textContent = `${info.name.toUpperCase()} ${info.conf.toFixed(0)}%`;
   stateEl.style.color = color;
   barEl.style.width = `${info.conf.toFixed(0)}%`;
   barEl.style.backgroundColor = color;
   cropEl.style.borderColor = color;
-  tagEl.textContent = `${isLeft ? "L" : "R"}: ${info.name}`;
-  dimEl.textContent = rect ? `${rect.x2 - rect.x1}×${rect.y2 - rect.y1}px` : "";
+  tagEl.textContent = isLeft ? "L" : "R";
+  dimEl.textContent = rect ? `${rect.x2 - rect.x1}×${rect.y2 - rect.y1}` : "";
 }
 
 function clearUnusedCrop(canvas) {
@@ -478,7 +506,92 @@ function renderAttributes(decodedList, placeholder = "--") {
   }
 }
 
-async function createSessionFromSource(source, descriptionText) {
+function renderBenchmarkTables() {
+  if (!benchmarkData || !els.benchTbody) return;
+  const models = benchmarkData.models || [];
+  const split = benchmarkData.test_split || {};
+  els.benchMeta.textContent = `${split.images?.toLocaleString?.() || "--"} images · ${(split.subjects || []).join(", ")}`;
+
+  els.benchTbody.innerHTML = "";
+  for (const m of models) {
+    const tr = document.createElement("tr");
+    if (m.id === activeModelId) tr.classList.add("active-row");
+    const t = m.tasks;
+    const b2 = m.latency_cpu_ort["2"];
+    const suffix = m.id === "experiment_v1_best" ? "*" : "";
+    const regEntry = modelRegistry.find((r) => r.id === m.id);
+    const canUse = Boolean(regEntry?.available);
+    const isActive = m.id === activeModelId;
+
+    tr.innerHTML = `
+      <td><strong>${m.id}</strong>${suffix}</td>
+      <td>${m.size_mb.toFixed(2)} MB</td>
+      <td>${(t.eye_state.accuracy * 100).toFixed(2)}%</td>
+      <td>${t.eye_state.macro_f1.toFixed(4)}</td>
+      <td>${(t.eye_state.roc_auc ?? 0).toFixed(4)}</td>
+      <td>${t.glasses.macro_f1.toFixed(4)}</td>
+      <td>${t.reflection.macro_f1.toFixed(4)}</td>
+      <td>${t.lighting.macro_f1.toFixed(4)}</td>
+      <td>${b2.mean_ms.toFixed(2)} ms (${b2.throughput_ips.toFixed(0)}/s)</td>
+      <td></td>
+    `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `bench-use-btn ${isActive ? "primary" : "secondary"}`;
+    btn.textContent = isActive ? "Active" : canUse ? "Use Model" : "Missing";
+    btn.disabled = isActive || !canUse;
+    btn.addEventListener("click", async () => {
+      if (!regEntry?.available) return;
+      els.modelSelect.value = m.id;
+      await selectRegistryModel(m.id);
+      switchTab("live");
+    });
+    tr.lastElementChild.appendChild(btn);
+    els.benchTbody.appendChild(tr);
+  }
+
+  const focusModel = models.find((m) => m.id === activeModelId) || models[0];
+  if (!focusModel) return;
+  els.benchSubjTitle.textContent = focusModel.id;
+  els.benchSubjTbody.innerHTML = "";
+  for (const [subj, info] of Object.entries(focusModel.per_subject_eye_state || {})) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${subj}</strong></td>
+      <td>${info.n.toLocaleString()}</td>
+      <td>${(info.accuracy * 100).toFixed(2)}%</td>
+      <td>${info.macro_f1.toFixed(4)}</td>
+    `;
+    els.benchSubjTbody.appendChild(tr);
+  }
+
+  els.benchLatTbody.innerHTML = "";
+  for (const bs of ["1", "2", "32"]) {
+    const l = focusModel.latency_cpu_ort?.[bs];
+    if (!l) continue;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>B = ${bs}</strong></td>
+      <td>${l.mean_ms.toFixed(3)} ms</td>
+      <td>${l.p95_ms.toFixed(3)} ms</td>
+      <td>${l.throughput_ips.toLocaleString()} img/s</td>
+    `;
+    els.benchLatTbody.appendChild(tr);
+  }
+}
+
+async function loadBenchmarks() {
+  try {
+    const res = await fetch(resolveAssetUrl(BENCHMARK_URL));
+    if (!res.ok) return;
+    benchmarkData = await res.json();
+    renderBenchmarkTables();
+  } catch {
+    if (els.benchMeta) els.benchMeta.textContent = "Benchmark file unavailable";
+  }
+}
+
+async function createSessionFromSource(source, descriptionText, modelId = null) {
   sessionBusy = true;
   hideBanner();
 
@@ -523,13 +636,17 @@ async function createSessionFromSource(source, descriptionText) {
       for (const t of Object.values(wOut)) t?.dispose?.();
     }
 
+    activeModelId = modelId;
     inferEma = 0;
     smoothedProbs = {};
-    els.specBadge.textContent = `MobileNetV3-Small · ${IMAGE_SIZE}×${IMAGE_SIZE} · ${session.outputNames.length} heads`;
-    els.specInput.textContent = `[N, 3, ${IMAGE_SIZE}, ${IMAGE_SIZE}]`;
-    els.specOutputs.textContent = `${session.outputNames.length} heads`;
+    if (els.specBadge) {
+      els.specBadge.textContent = `MobileNetV3-Small · ${IMAGE_SIZE}×${IMAGE_SIZE} · ${session.outputNames.length} heads (${activeEP})`;
+    }
+    els.specInput.textContent = `[N, 3, ${IMAGE_SIZE}, ${IMAGE_SIZE}] float32 in [0, 1]`;
+    els.specOutputs.textContent = session.outputNames.join(", ");
     els.modelDesc.textContent = descriptionText || "Ready for inference.";
-    els.runtimeEp.textContent = activeEP === "WebGPU" ? "WebGPU (Local GPU)" : "WASM (Local CPU)";
+    els.runtimeEp.textContent = activeEP === "WebGPU" ? "WebGPU (GPU)" : "WASM (CPU)";
+    renderBenchmarkTables();
   } finally {
     sessionBusy = false;
   }
@@ -541,7 +658,7 @@ async function discoverModels() {
     if (res.ok) {
       const json = await res.json();
       const candidates = Array.isArray(json.models) ? json.models : [];
-      const checked = await Promise.all(
+      return await Promise.all(
         candidates.map(async (entry) => {
           const url = resolveAssetUrl(`models/${entry.file}`);
           try {
@@ -552,7 +669,6 @@ async function discoverModels() {
           }
         }),
       );
-      return checked;
     }
   } catch {
     // Fallback to default single model URL
@@ -592,7 +708,24 @@ function populateModelSelect(models) {
   return firstAvailable;
 }
 
+async function selectRegistryModel(modelId) {
+  const chosen = modelRegistry.find((m) => m.id === modelId);
+  if (!chosen || !chosen.available) return;
+  setUIState("switching_model", { sub: `Loading ${chosen.name}…` });
+  try {
+    await createSessionFromSource(chosen.url, chosen.description, chosen.id);
+    if (!detector.landmarker) await detector.init();
+    appReady = true;
+    setUIState(streaming ? "running_no_face" : "ready_idle");
+  } catch (err) {
+    showBanner(`Failed to load model ${chosen.name}: ${err.message}`);
+    setUIState("error", { status: "Model load error", title: "Model Load Failed", sub: err.message });
+  }
+}
+
 async function initApp() {
+  loadBenchmarks();
+
   try {
     setUIState("initializing", {
       progress: 18,
@@ -626,7 +759,7 @@ async function initApp() {
       sub: "Initializing WebGPU / WASM execution provider and warming up shaders",
     });
 
-    await createSessionFromSource(initial.url, initial.description);
+    await createSessionFromSource(initial.url, initial.description, initial.id);
 
     setUIState("initializing", {
       progress: 82,
@@ -709,7 +842,7 @@ async function processWebcamFrame() {
     const eyes = await detector.detectVideo(workCanvas, now);
     const detMs = performance.now() - td0;
     detectEma = detectEma === 0 ? detMs : 0.2 * detMs + 0.8 * detectEma;
-    els.detectVal.textContent = `${detectEma.toFixed(1)} ms`;
+    els.detectVal.textContent = detectEma.toFixed(1);
 
     if (eyes && session && !sessionBusy) {
       const boxes = [eyes.left, eyes.right];
@@ -762,11 +895,10 @@ async function startWebcam() {
       audio: false,
     });
   } catch (err) {
-    // Fallback if rear camera isn't available on desktop
     if (facingMode !== "user") {
       facingMode = "user";
       mirror = true;
-      els.btnFacing.textContent = "Camera: Front";
+      els.btnFacing.textContent = "Front Cam";
       els.btnMirror.textContent = "Mirror: On";
       els.btnMirror.setAttribute("aria-pressed", "true");
       stream = await navigator.mediaDevices.getUserMedia({
@@ -802,7 +934,7 @@ function stopWebcam(restoreIdle = true) {
   }
   els.fpsVal.textContent = "--";
   els.inferVal.textContent = "--";
-  els.detectVal.textContent = "-- ms";
+  els.detectVal.textContent = "--";
   if (restoreIdle && appReady) {
     updateEyeUI("left", null);
     updateEyeUI("right", null);
@@ -825,7 +957,7 @@ async function handleImageUpload(file) {
 
   const td0 = performance.now();
   const eyes = await detector.detectImage(workCanvas);
-  els.detectVal.textContent = `${(performance.now() - td0).toFixed(1)} ms`;
+  els.detectVal.textContent = (performance.now() - td0).toFixed(1);
 
   if (eyes) {
     const decoded = await runBatchedInference(workCanvas, [eyes.left, eyes.right], [els.cropLeft, els.cropRight], false);
@@ -875,7 +1007,7 @@ els.btnCam.addEventListener("click", () => {
 els.btnFacing.addEventListener("click", async () => {
   facingMode = facingMode === "user" ? "environment" : "user";
   mirror = facingMode === "user";
-  els.btnFacing.textContent = `Camera: ${facingMode === "user" ? "Front" : "Rear"}`;
+  els.btnFacing.textContent = facingMode === "user" ? "Front Cam" : "Rear Cam";
   els.btnMirror.textContent = `Mirror: ${mirror ? "On" : "Off"}`;
   els.btnMirror.setAttribute("aria-pressed", String(mirror));
   if (streaming) {
@@ -900,19 +1032,8 @@ els.btnReset.addEventListener("click", () => {
   smoothedProbs = {};
 });
 
-els.modelSelect.addEventListener("change", async (e) => {
-  const chosen = modelRegistry.find((m) => m.id === e.target.value);
-  if (!chosen || !chosen.available) return;
-  setUIState("switching_model", { sub: `Loading ${chosen.name}…` });
-  try {
-    await createSessionFromSource(chosen.url, chosen.description);
-    if (!detector.landmarker) await detector.init();
-    appReady = true;
-    setUIState(streaming ? "running_no_face" : "ready_idle");
-  } catch (err) {
-    showBanner(`Failed to load model ${chosen.name}: ${err.message}`);
-    setUIState("error", { status: "Model load error", title: "Model Load Failed", sub: err.message });
-  }
+els.modelSelect.addEventListener("change", (e) => {
+  selectRegistryModel(e.target.value);
 });
 
 els.onnxInput.addEventListener("change", async (e) => {
@@ -922,7 +1043,7 @@ els.onnxInput.addEventListener("change", async (e) => {
   setUIState("switching_model", { sub: `Loading ${file.name}…` });
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await createSessionFromSource(bytes, `Local file: ${file.name} (${(bytes.byteLength / 1e6).toFixed(2)} MB)`);
+    await createSessionFromSource(bytes, `Local file: ${file.name} (${(bytes.byteLength / 1e6).toFixed(2)} MB)`, "__custom__");
     if (!detector.landmarker) await detector.init();
     const customOpt = document.createElement("option");
     customOpt.value = "__custom__";
