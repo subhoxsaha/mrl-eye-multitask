@@ -98,7 +98,7 @@ if (els.appTitle) {
 
 const stageCtx = els.stage.getContext("2d");
 const workCanvas = document.createElement("canvas");
-const workCtx = workCanvas.getContext("2d");
+const workCtx = workCanvas.getContext("2d", { willReadFrequently: true });
 
 const detector = new BrowserEyeDetector();
 const preprocessor = new EyePreprocessor(2);
@@ -110,8 +110,15 @@ const diseaseCtrl = new DiseaseScreeningController({
 });
 const gazeCtrl = new GazeCursorController({
   detector,
+  preprocessor,
   ort,
-  resolveAssetUrl,
+  getEyeSession: () => ({
+    session,
+    labelMaps,
+    activeModelId,
+    activeEP,
+    sessionBusy,
+  }),
   onBeforeStartCamera: () => {
     if (streaming) stopWebcam(true);
     if (diseaseCtrl.streaming) diseaseCtrl.stopCamera(true);
@@ -131,6 +138,8 @@ let streaming = false;
 let facingMode = "user";
 let mirror = true;
 let rafId = null;
+let liveVfcId = null;
+let liveLastVideoTime = -1;
 let lastFrameT = 0;
 let fpsEma = 0;
 let inferEma = 0;
@@ -480,9 +489,9 @@ function clearUnusedCrop(canvas) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
-async function runBatchedInference(sourceCanvas, boxes, previews, smooth = true) {
+async function runBatchedInference(source, boxes, previews, smooth = true, mirrorX = false) {
   if (!session || sessionBusy) return null;
-  const { data, shape } = preprocessor.pack(sourceCanvas, boxes, previews);
+  const { data, shape } = preprocessor.pack(source, boxes, previews, mirrorX);
   const inputName = session.inputNames[0];
   const inputTensor = new ort.Tensor("float32", data, shape);
 
@@ -498,9 +507,10 @@ async function runBatchedInference(sourceCanvas, boxes, previews, smooth = true)
     const batch = boxes.length;
     const outputNames = session.outputNames;
 
+    const rawBuffers = await Promise.all(outputNames.map((name) => outputs[name].getData()));
     const buffers = {};
-    for (const name of outputNames) {
-      buffers[name] = await outputs[name].getData();
+    for (let i = 0; i < outputNames.length; i++) {
+      buffers[outputNames[i]] = rawBuffers[i];
     }
 
     for (let b = 0; b < batch; b++) {
@@ -853,14 +863,15 @@ if (typeof ResizeObserver !== "undefined") {
 window.addEventListener("resize", () => fitCanvasToWrap(els.stage));
 
 function prepareWorkFrame(src, width, height, flipX) {
-  if (workCanvas.width !== width || workCanvas.height !== height) {
+  const sizeChanged = workCanvas.width !== width || workCanvas.height !== height;
+  if (sizeChanged) {
     workCanvas.width = width;
     workCanvas.height = height;
     els.stage.width = width;
     els.stage.height = height;
     els.resVal.textContent = `${width}×${height}`;
+    fitCanvasToWrap(els.stage);
   }
-  fitCanvasToWrap(els.stage);
   workCtx.save();
   workCtx.clearRect(0, 0, width, height);
   if (flipX) {
@@ -871,53 +882,89 @@ function prepareWorkFrame(src, width, height, flipX) {
   workCtx.restore();
 }
 
-function presentStage(boxesWithLabels = []) {
-  stageCtx.drawImage(workCanvas, 0, 0);
+function presentStage(boxesWithLabels = [], source = workCanvas, flipX = false) {
+  const cw = els.stage.width;
+  const ch = els.stage.height;
+  if (flipX) {
+    stageCtx.save();
+    stageCtx.translate(cw, 0);
+    stageCtx.scale(-1, 1);
+    stageCtx.drawImage(source, 0, 0, cw, ch);
+    stageCtx.restore();
+  } else {
+    stageCtx.drawImage(source, 0, 0, cw, ch);
+  }
   for (const { rect, label, isOpen } of boxesWithLabels) {
     drawEyeBox(stageCtx, rect, label, isOpen);
   }
 }
 
-async function processWebcamFrame() {
+function scheduleLiveTick() {
   if (!streaming) return;
-  const now = performance.now();
-  if (lastFrameT > 0) {
-    const inst = 1000 / Math.max(now - lastFrameT, 1);
-    fpsEma = fpsEma === 0 ? inst : 0.15 * inst + 0.85 * fpsEma;
-    els.fpsVal.textContent = fpsEma.toFixed(1);
+  if (els.video && typeof els.video.requestVideoFrameCallback === "function") {
+    liveVfcId = els.video.requestVideoFrameCallback((now) => processWebcamFrame(now));
+  } else {
+    rafId = requestAnimationFrame((now) => processWebcamFrame(now));
   }
-  lastFrameT = now;
+}
 
+async function processWebcamFrame(nowArg) {
+  if (!streaming) return;
+  const now = typeof nowArg === "number" ? nowArg : performance.now();
   const vw = els.video.videoWidth;
   const vh = els.video.videoHeight;
-  if (vw > 0 && vh > 0) {
-    prepareWorkFrame(els.video, vw, vh, mirror);
+
+  if (vw > 0 && vh > 0 && els.video.readyState >= 2 && els.video.currentTime !== liveLastVideoTime) {
+    liveLastVideoTime = els.video.currentTime;
+    if (lastFrameT > 0) {
+      const inst = 1000 / Math.max(now - lastFrameT, 1);
+      fpsEma = fpsEma === 0 ? inst : 0.15 * inst + 0.85 * fpsEma;
+      els.fpsVal.textContent = fpsEma.toFixed(1);
+    }
+    lastFrameT = now;
+
+    if (els.stage.width !== vw || els.stage.height !== vh) {
+      els.stage.width = vw;
+      els.stage.height = vh;
+      els.resVal.textContent = `${vw}×${vh}`;
+      fitCanvasToWrap(els.stage);
+    }
+
     const td0 = performance.now();
-    const eyes = await detector.detectVideo(workCanvas, now);
+    const eyes = await detector.detectVideo(els.video, now);
     const detMs = performance.now() - td0;
     detectEma = detectEma === 0 ? detMs : 0.2 * detMs + 0.8 * detectEma;
     els.detectVal.textContent = detectEma.toFixed(1);
 
     if (eyes && session && !sessionBusy) {
-      const boxes = [eyes.left, eyes.right];
-      const decoded = await runBatchedInference(workCanvas, boxes, [els.cropLeft, els.cropRight], true);
+      // Flip screen assignment & crop coordinates when preview is mirrored
+      const boxes = mirror ? [eyes.right, eyes.left] : [eyes.left, eyes.right];
+      const dispBoxes = mirror
+        ? boxes.map((r) => ({ x1: vw - r.x2, y1: r.y1, x2: vw - r.x1, y2: r.y2 }))
+        : boxes;
+
+      const decoded = await runBatchedInference(els.video, boxes, [els.cropLeft, els.cropRight], true, mirror);
       if (decoded) {
         const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
         const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
 
-        presentStage([
-          { rect: eyes.left, label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
-          { rect: eyes.right, label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
-        ]);
-        updateEyeUI("left", lInfo, eyes.left);
-        updateEyeUI("right", rInfo, eyes.right);
+        presentStage(
+          [
+            { rect: dispBoxes[0], label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
+            { rect: dispBoxes[1], label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
+          ],
+          els.video,
+          mirror,
+        );
+        updateEyeUI("left", lInfo, dispBoxes[0]);
+        updateEyeUI("right", rInfo, dispBoxes[1]);
         renderAttributes(decoded);
         setUIState("running_detected");
       } else {
-        presentStage();
+        presentStage([], els.video, mirror);
       }
     } else if (!eyes && !sessionBusy) {
-      presentStage();
+      presentStage([], els.video, mirror);
       smoothedProbs = {};
       updateEyeUI("left", null, null, "Scanning…");
       updateEyeUI("right", null, null, "Scanning…");
@@ -926,13 +973,11 @@ async function processWebcamFrame() {
       renderAttributes([], "Scanning…");
       setUIState("running_no_face");
     } else {
-      presentStage();
+      presentStage([], els.video, mirror);
     }
   }
 
-  if (streaming) {
-    rafId = requestAnimationFrame(processWebcamFrame);
-  }
+  scheduleLiveTick();
 }
 
 async function startWebcam() {
@@ -946,9 +991,9 @@ async function startWebcam() {
   setUIState("starting_camera");
   let stream;
   try {
-    // Request native camera aspect ratio without forcing width/height cropping
+    // Cap ideal width/height around 960px to prevent 1080p/4K readback lag while keeping native ratio
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode },
+      video: { facingMode, width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 60 } },
       audio: false,
     });
   } catch (err) {
@@ -959,7 +1004,7 @@ async function startWebcam() {
       els.btnMirror.textContent = "Mirror: On";
       els.btnMirror.setAttribute("aria-pressed", "true");
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
+        video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } },
         audio: false,
       });
     } else {
@@ -970,6 +1015,7 @@ async function startWebcam() {
   els.video.srcObject = stream;
   await els.video.play();
   streaming = true;
+  liveLastVideoTime = -1;
   lastFrameT = 0;
   fpsEma = 0;
   detectEma = 0;
@@ -977,13 +1023,17 @@ async function startWebcam() {
   smoothedProbs = {};
   hideBanner();
   setUIState("running_no_face");
-  rafId = requestAnimationFrame(processWebcamFrame);
+  scheduleLiveTick();
 }
 
 function stopWebcam(restoreIdle = true) {
   streaming = false;
   if (rafId) cancelAnimationFrame(rafId);
   rafId = null;
+  if (liveVfcId && els.video && typeof els.video.cancelVideoFrameCallback === "function") {
+    els.video.cancelVideoFrameCallback(liveVfcId);
+  }
+  liveVfcId = null;
   const stream = els.video.srcObject;
   if (stream) {
     stream.getTracks().forEach((t) => t.stop());

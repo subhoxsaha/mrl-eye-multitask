@@ -13,25 +13,33 @@ export class EyePreprocessor {
     this.canvas.height = IMAGE_SIZE;
     this.ctx = this.canvas.getContext("2d", { willReadFrequently: true });
     this.buffer = new Float32Array(maxBatch * 3 * PLANE_SIZE);
+    this.plane = new Float32Array(PLANE_SIZE);
   }
 
   /**
    * @param {CanvasImageSource} source
    * @param {Array<{x1:number, y1:number, x2:number, y2:number}>} boxes
    * @param {Array<HTMLCanvasElement|null>} [previewCanvases]
+   * @param {boolean} [mirrorX]
    */
-  pack(source, boxes, previewCanvases = []) {
+  pack(source, boxes, previewCanvases = [], mirrorX = false) {
     const batch = Math.min(boxes.length, this.maxBatch);
     const needed = batch * 3 * PLANE_SIZE;
-    const plane = new Float32Array(PLANE_SIZE);
+    const plane = this.plane;
 
     for (let b = 0; b < batch; b++) {
       const { x1, y1, x2, y2 } = boxes[b];
       const sw = Math.max(1, x2 - x1);
       const sh = Math.max(1, y2 - y1);
 
+      this.ctx.save();
       this.ctx.clearRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
+      if (mirrorX) {
+        this.ctx.translate(IMAGE_SIZE, 0);
+        this.ctx.scale(-1, 1);
+      }
       this.ctx.drawImage(source, x1, y1, sw, sh, 0, 0, IMAGE_SIZE, IMAGE_SIZE);
+      this.ctx.restore();
 
       const imgData = this.ctx.getImageData(0, 0, IMAGE_SIZE, IMAGE_SIZE);
       const rgba = imgData.data;

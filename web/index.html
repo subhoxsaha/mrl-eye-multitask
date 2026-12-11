@@ -20,7 +20,7 @@
 
         <nav class="nav-tabs" aria-label="Primary sections">
           <button class="nav-tab active" type="button" data-tab="live" aria-selected="true">Live</button>
-          <button class="nav-tab" type="button" data-tab="gaze" aria-selected="false">Gaze</button>
+          <button class="nav-tab" type="button" data-tab="gaze" aria-selected="false">Mouse</button>
           <button class="nav-tab" type="button" data-tab="disease" aria-selected="false">Disease</button>
           <button class="nav-tab" type="button" data-tab="benchmarks" aria-selected="false">Benchmarks</button>
           <button class="nav-tab" type="button" data-tab="specs" aria-selected="false">Specs</button>
@@ -133,7 +133,7 @@
         </div>
       </main>
 
-      <!-- TAB 2: PUPIL GAZE CURSOR -->
+      <!-- TAB 2: HEAD & FACE MOUSE + BLINK CLICK -->
       <section class="view-panel" id="tab-gaze">
         <div class="workspace">
           <section class="stage-card">
@@ -142,47 +142,54 @@
               <div class="stage-pill" id="gaze-status-pill" data-tone="idle" role="status">Idle</div>
             </div>
 
+            <div class="optics-bar">
+              <label class="zoom-control">
+                <span class="dim">Head Sensitivity</span>
+                <input id="gaze-sens-slider" type="range" min="1.2" max="4.5" step="0.1" value="2.5" />
+                <strong id="gaze-sens-val">2.5×</strong>
+              </label>
+            </div>
+
             <div class="controls">
-              <button id="gaze-start-btn" class="primary" type="button" disabled>Start Gaze</button>
+              <button id="gaze-start-btn" class="primary" type="button" disabled>Start Mouse</button>
               <button id="gaze-stop-btn" class="secondary" type="button" disabled>Stop</button>
-              <button id="gaze-cal-btn" class="secondary" type="button" disabled>9-Pt Calibrate</button>
-              <button id="gaze-mode-btn" class="secondary" type="button">Click: Dwell 0.8s</button>
-              <button id="gaze-reset-btn" class="secondary" type="button" disabled>Reset Cal</button>
+              <button id="gaze-cal-btn" class="secondary" type="button" disabled>Recenter</button>
+              <button id="gaze-mode-btn" class="secondary" type="button">Click: Blink (Tiny Net)</button>
             </div>
           </section>
 
           <aside class="sidebar">
             <div class="card">
               <div class="card-head">
-                <h2>Pupil Localizer (64×32)</h2>
-                <span class="pill" id="gaze-ep-badge">25k Params</span>
+                <h2>Head Mouse &amp; Blink (96×96)</h2>
+                <span class="pill" id="gaze-ep-badge">Ready</span>
               </div>
               <div class="eyes-dual">
                 <div class="eye-col">
-                  <div class="crop-frame gaze-crop-frame">
-                    <canvas id="gaze-crop-left" width="64" height="32"></canvas>
+                  <div class="crop-frame">
+                    <canvas id="gaze-crop-left" width="96" height="96"></canvas>
                     <span class="crop-badge">L</span>
                   </div>
                 </div>
                 <div class="eye-col">
-                  <div class="crop-frame gaze-crop-frame">
-                    <canvas id="gaze-crop-right" width="64" height="32"></canvas>
+                  <div class="crop-frame">
+                    <canvas id="gaze-crop-right" width="96" height="96"></canvas>
                     <span class="crop-badge">R</span>
                   </div>
                 </div>
               </div>
               <dl class="attr-list gaze-stats">
-                <div><dt>FPS / Infer</dt><dd><span id="gaze-fps-val">--</span> fps · <span id="gaze-infer-val">--</span> ms</dd></div>
-                <div><dt>Pupil (u, v)</dt><dd id="gaze-uv-val">--</dd></div>
-                <div><dt>Head Yaw/Pitch</dt><dd id="gaze-pose-val">--</dd></div>
-                <div><dt>EAR / Cal</dt><dd><span id="gaze-ear-val">--</span> · <span id="gaze-cal-val">None</span></dd></div>
+                <div><dt>FPS / Blink ms</dt><dd><span id="gaze-fps-val">--</span> fps · <span id="gaze-infer-val">--</span> ms</dd></div>
+                <div><dt>Face Center</dt><dd id="gaze-uv-val">--</dd></div>
+                <div><dt>Head Offset</dt><dd id="gaze-pose-val">--</dd></div>
+                <div><dt>Eye State</dt><dd id="gaze-ear-val">--</dd></div>
               </dl>
             </div>
 
             <div class="card">
               <div class="card-head">
-                <h2>Gaze Target Pad</h2>
-                <span class="dim" id="gaze-target-log">Look &amp; dwell / blink</span>
+                <h2>Mouse Target Pad</h2>
+                <span class="dim" id="gaze-target-log">Move head &amp; blink to click</span>
               </div>
               <div class="gaze-pad">
                 <button class="gaze-target-btn" type="button" data-gaze-target="confirm">Confirm</button>
@@ -192,7 +199,7 @@
                 <button class="gaze-target-btn" type="button" data-gaze-target="scroll-down">Scroll Down</button>
                 <button class="gaze-target-btn" type="button" data-gaze-target="action-c">Target C</button>
               </div>
-              <p class="model-desc">Webcam ~2–5° coarse pointing — built for large touch/gaze buttons.</p>
+              <p class="model-desc">Cursor tracks nose center &amp; head turn; blinks predicted by tiny eye_state model.</p>
             </div>
           </aside>
         </div>
@@ -388,20 +395,6 @@
     <video id="webcam" playsinline muted hidden></video>
     <video id="disease-webcam" playsinline muted hidden></video>
     <video id="gaze-webcam" playsinline muted hidden></video>
-
-    <div id="gaze-cal-overlay" class="gaze-cal-overlay hidden" aria-modal="true" role="dialog">
-      <div class="gaze-cal-hud">
-        <span id="gaze-cal-progress">Look steadily at dot 1 / 9</span>
-        <button id="gaze-cal-abort" class="secondary small-btn" type="button">Cancel</button>
-      </div>
-      <div id="gaze-cal-dot" class="gaze-cal-dot">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
-          <circle class="gaze-cal-track" cx="22" cy="22" r="18"></circle>
-          <circle id="gaze-cal-ring" class="gaze-cal-ring" cx="22" cy="22" r="18"></circle>
-        </svg>
-        <span class="gaze-cal-core"></span>
-      </div>
-    </div>
 
     <div id="gaze-cursor" class="gaze-cursor hidden" aria-hidden="true">
       <svg viewBox="0 0 40 40">

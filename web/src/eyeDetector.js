@@ -153,15 +153,23 @@ function squareFromLandmarks(landmarks, spec, width, height) {
   };
 }
 
-function extractHeadPose(matrixData) {
-  if (!matrixData || matrixData.length < 11) {
-    return { yaw: 0, pitch: 0, roll: 0 };
-  }
-  // 4x4 column-major matrix from MediaPipe FaceLandmarker
-  const yaw = Math.atan2(matrixData[8], matrixData[10]);
-  const pitch = Math.asin(Math.max(-1, Math.min(1, -matrixData[9])));
-  const roll = Math.atan2(matrixData[1], matrixData[5]);
-  return { yaw, pitch, roll };
+function extractFaceControl(lm) {
+  const noseTip = lm[1];
+  const noseBridge = lm[168];
+  const outerA = lm[33];
+  const outerB = lm[263];
+  const eyeMidX = 0.5 * (outerA.x + outerB.x);
+  const eyeMidY = 0.5 * (outerA.y + outerB.y);
+  const interOcular = Math.max(Math.hypot(outerB.x - outerA.x, outerB.y - outerA.y), 1e-4);
+  // Blend nose tip with rigid nasal bridge (lm[168]) to stay immune to eyelid/blink tremor
+  const faceX = 0.55 * noseTip.x + 0.45 * noseBridge.x;
+  const faceY = 0.55 * noseTip.y + 0.45 * noseBridge.y;
+  return {
+    noseX: faceX,
+    noseY: faceY,
+    yawRatio: (eyeMidX - noseTip.x) / interOcular,
+    pitchRatio: (faceY - eyeMidY) / interOcular,
+  };
 }
 
 function toClampedRect(cx, cy, size, width, height) {
@@ -178,6 +186,7 @@ export class BrowserEyeDetector {
     this.landmarker = null;
     this.mode = "VIDEO";
     this.missedFrames = 0;
+    this.lastTimestampMs = -1;
     this.smoothers = {
       left: new EyeBoxSmoother(),
       right: new EyeBoxSmoother(),
@@ -201,7 +210,7 @@ export class BrowserEyeDetector {
         runningMode: "VIDEO",
         numFaces: 1,
         outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: true,
+        outputFacialTransformationMatrixes: false,
       });
     } catch {
       this.landmarker = await FaceLandmarker.createFromOptions(vision, {
@@ -212,7 +221,7 @@ export class BrowserEyeDetector {
         runningMode: "VIDEO",
         numFaces: 1,
         outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: true,
+        outputFacialTransformationMatrixes: false,
       });
     }
     this.mode = "VIDEO";
@@ -224,13 +233,15 @@ export class BrowserEyeDetector {
     this.smoothers.right.reset();
   }
 
-  async detectVideo(canvas, timestampMs) {
+  async detectVideo(source, timestampMs) {
     if (!this.landmarker) return null;
     if (this.mode !== "VIDEO") {
       await this.landmarker.setOptions({ runningMode: "VIDEO" });
       this.mode = "VIDEO";
     }
-    const res = this.landmarker.detectForVideo(canvas, timestampMs);
+    const ts = Math.max(Math.round(timestampMs), this.lastTimestampMs + 1);
+    this.lastTimestampMs = ts;
+    const res = this.landmarker.detectForVideo(source, ts);
     if (!res.faceLandmarks || res.faceLandmarks.length === 0) {
       this.missedFrames += 1;
       if (this.missedFrames > 10) {
@@ -241,8 +252,8 @@ export class BrowserEyeDetector {
 
     this.missedFrames = 0;
     const lm = res.faceLandmarks[0];
-    const w = canvas.width;
-    const h = canvas.height;
+    const w = source.videoWidth || source.width;
+    const h = source.videoHeight || source.height;
     const rawA = squareFromLandmarks(lm, EYE_LANDMARKS.A, w, h);
     const rawB = squareFromLandmarks(lm, EYE_LANDMARKS.B, w, h);
     const [rawLeft, rawRight] = rawA.cx <= rawB.cx ? [rawA, rawB] : [rawB, rawA];
@@ -250,17 +261,13 @@ export class BrowserEyeDetector {
     const tSec = timestampMs / 1000.0;
     const smLeft = this.smoothers.left.update(rawLeft.cx, rawLeft.cy, rawLeft.size, tSec);
     const smRight = this.smoothers.right.update(rawRight.cx, rawRight.cy, rawRight.size, tSec);
-    const headPose = extractHeadPose(res.facialTransformationMatrixes?.[0]?.data);
+    const faceControl = extractFaceControl(lm);
 
     return {
       left: toClampedRect(smLeft.cx, smLeft.cy, smLeft.size, w, h),
       right: toClampedRect(smRight.cx, smRight.cy, smRight.size, w, h),
-      corners: {
-        left: { c0: rawLeft.c0, c1: rawLeft.c1, span: rawLeft.span, ear: rawLeft.ear },
-        right: { c0: rawRight.c0, c1: rawRight.c1, span: rawRight.span, ear: rawRight.ear },
-      },
       ear: 0.5 * (rawLeft.ear + rawRight.ear),
-      headPose,
+      faceControl,
     };
   }
 

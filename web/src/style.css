@@ -994,17 +994,7 @@ button:disabled,
   }
 }
 
-/* Gaze Tracking Tab & Overlay */
-.gaze-crop-frame {
-  aspect-ratio: 2 / 1;
-}
-
-.gaze-crop-frame canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
+/* Head Mouse Tab & Cursor Overlay */
 .gaze-stats {
   margin-top: 8px;
 }
@@ -1042,73 +1032,43 @@ button:disabled,
   transform: scale(0.97);
 }
 
-.gaze-cal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(0, 0, 0, 0.92);
-}
-
-.gaze-cal-overlay.hidden {
-  display: none;
-}
-
-.gaze-cal-hud {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #0b0b0b;
-  border: 1px solid var(--border-strong);
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-.gaze-cal-dot {
-  position: absolute;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.gaze-cal-dot svg,
 .gaze-cursor svg {
   width: 100%;
   height: 100%;
   transform: rotate(-90deg);
 }
 
-.gaze-cal-track,
 .gaze-cursor-track {
   fill: none;
   stroke: rgba(255, 255, 255, 0.18);
   stroke-width: 3;
 }
 
-.gaze-cal-ring,
 .gaze-cursor-ring {
   fill: none;
   stroke: var(--green);
   stroke-width: 3.5;
   stroke-linecap: round;
+  transition: stroke 90ms ease;
 }
 
-.gaze-cal-core,
 .gaze-cursor-core {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--green);
   transform: translate(-50%, -50%);
+}
+
+.gaze-cursor.is-blinking .gaze-cursor-ring {
+  stroke: #ff9436;
+}
+
+.gaze-cursor.is-blinking .gaze-cursor-core {
+  background: #ff9436;
 }
 
 .gaze-cursor {
@@ -1126,12 +1086,6 @@ button:disabled,
 
 .gaze-cursor.hidden {
   display: none;
-}
-
-.gaze-cursor-core {
-  width: 8px;
-  height: 8px;
-  background: var(--green);
 }
 
 @media (max-width: 640px) {

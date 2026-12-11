@@ -26,6 +26,8 @@ function clampByte(v) {
   return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
+let claritySrcBuf = null;
+
 function applyEnhancementFilter(ctx, width, height, mode) {
   if (mode === "natural" || width <= 2 || height <= 2) return;
   const imgData = ctx.getImageData(0, 0, width, height);
@@ -63,8 +65,12 @@ function applyEnhancementFilter(ctx, width, height, mode) {
   }
 
   if (mode === "clarity") {
-    // Fast 4-neighbor unsharp mask + subtle local contrast
-    const src = new Uint8ClampedArray(d);
+    // Fast 4-neighbor unsharp mask + subtle local contrast with reusable scratch buffer
+    if (!claritySrcBuf || claritySrcBuf.length !== d.length) {
+      claritySrcBuf = new Uint8ClampedArray(d.length);
+    }
+    claritySrcBuf.set(d);
+    const src = claritySrcBuf;
     const amount = 0.65;
     const stride = width * 4;
     for (let y = 1; y < height - 1; y++) {
@@ -101,6 +107,8 @@ export class DiseaseScreeningController {
     this.zoom = 1.8;
     this.filterMode = "natural";
     this.rafId = null;
+    this.vfcId = null;
+    this.lastVideoTime = -1;
     this.lastInferAt = 0;
     this.smoothedProbs = null;
     this.sourceMode = "none"; // "none" | "camera" | "image"
@@ -410,7 +418,7 @@ export class DiseaseScreeningController {
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: this.facingMode },
+        video: { facingMode: this.facingMode, width: { ideal: 960 }, height: { ideal: 720 } },
         audio: false,
       });
     } catch (err) {
@@ -418,7 +426,7 @@ export class DiseaseScreeningController {
         this.facingMode = "user";
         this.els.facingBtn.textContent = "Front Cam";
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user" },
+          video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } },
           audio: false,
         });
       } else {
@@ -436,6 +444,7 @@ export class DiseaseScreeningController {
     this.sourceMode = "camera";
     this.smoothedProbs = null;
     this.lastInferAt = 0;
+    this.lastVideoTime = -1;
 
     if (this.zoom < 1.2) {
       this.zoom = 1.8;
@@ -452,18 +461,26 @@ export class DiseaseScreeningController {
     this.els.freezeBtn.textContent = "Freeze";
     this.updateStagePill();
 
+    const scheduleNext = () => {
+      if (!this.streaming) return;
+      if (typeof this.els.video.requestVideoFrameCallback === "function") {
+        this.vfcId = this.els.video.requestVideoFrameCallback(loop);
+      } else {
+        this.rafId = requestAnimationFrame(loop);
+      }
+    };
+
     const loop = async () => {
       if (!this.streaming) return;
-      if (!this.frozen) {
+      if (!this.frozen && this.els.video.readyState >= 2 && this.els.video.currentTime !== this.lastVideoTime) {
+        this.lastVideoTime = this.els.video.currentTime;
         const now = performance.now();
         const shouldInfer = now - this.lastInferAt >= 280 && !this.busy;
         await this.renderCurrentView(shouldInfer);
       }
-      if (this.streaming) {
-        this.rafId = requestAnimationFrame(loop);
-      }
+      scheduleNext();
     };
-    this.rafId = requestAnimationFrame(loop);
+    scheduleNext();
   }
 
   stopCamera(restoreIdle = true) {
@@ -471,6 +488,10 @@ export class DiseaseScreeningController {
     this.frozen = false;
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
+    if (this.vfcId && this.els.video && typeof this.els.video.cancelVideoFrameCallback === "function") {
+      this.els.video.cancelVideoFrameCallback(this.vfcId);
+    }
+    this.vfcId = null;
     const stream = this.els.video?.srcObject;
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
