@@ -10,55 +10,84 @@
     <div class="app">
       <header class="topbar">
         <div class="brand">
-          <span class="dot" id="status-dot" aria-hidden="true"></span>
-          <h1 id="app-title">MRL Eye Multi-Task</h1>
-          <span class="pill" id="ep-badge">Initializing…</span>
+          <span class="dot loading" id="status-dot" aria-hidden="true"></span>
+          <div class="brand-text">
+            <h1 id="app-title">MRL Eye Multi-Task</h1>
+            <span class="subline" id="status-text">Initializing runtime…</span>
+          </div>
+          <span class="pill" id="ep-badge">Loading…</span>
           <span class="pill muted" id="spec-badge">MobileNetV3-Small · 96×96 · 6 heads</span>
         </div>
         <div class="metrics-strip">
-          <span class="metric"><strong id="fps-val">--</strong> FPS</span>
-          <span class="metric"><strong id="infer-val">--</strong> ms</span>
+          <span class="metric"><strong id="fps-val">--</strong><small>FPS</small></span>
+          <span class="metric"><strong id="infer-val">--</strong><small>Infer ms</small></span>
+          <span class="metric"><strong id="res-val">--</strong><small>Input</small></span>
         </div>
       </header>
 
-      <div class="banner hidden" id="model-banner" role="status"></div>
+      <div class="banner hidden" id="model-banner" role="alert">
+        <span id="banner-text"></span>
+        <button id="banner-close" class="banner-close" type="button" aria-label="Dismiss notice">×</button>
+      </div>
 
       <main class="workspace">
         <section class="stage-card">
           <div class="canvas-wrap">
             <canvas id="stage" width="960" height="540"></canvas>
+
+            <div class="stage-pill hidden" id="stage-pill" role="status"></div>
+
             <div class="empty-overlay" id="empty-overlay">
-              <p>Start the webcam for automatic two-eye tracking, or upload an image.</p>
+              <div class="overlay-card" id="overlay-card">
+                <div class="spinner" id="overlay-spinner" aria-hidden="true"></div>
+                <p class="overlay-title" id="overlay-title">Loading WebGPU &amp; Eye Detector…</p>
+                <p class="overlay-sub" id="overlay-sub">Preparing ONNX Runtime Web and MediaPipe FaceLandmarker</p>
+                <div class="progress-track" id="progress-track">
+                  <div class="progress-fill" id="progress-fill"></div>
+                </div>
+              </div>
             </div>
           </div>
 
           <div class="controls">
-            <button id="btn-cam" class="primary" type="button">Start Webcam</button>
-            <button id="btn-facing" class="secondary" type="button">Camera: Front</button>
+            <button id="btn-cam" class="primary" type="button" disabled>Loading…</button>
+            <button id="btn-facing" class="secondary" type="button" disabled>Camera: Front</button>
             <button id="btn-mirror" class="secondary" type="button" aria-pressed="true">Mirror: On</button>
             <button id="btn-reset" class="secondary" type="button">Reset</button>
-            <label class="upload-btn secondary">
+            <label class="upload-btn secondary is-disabled" id="upload-label">
               Upload Image
-              <input id="file-input" type="file" accept="image/*" hidden />
+              <input id="file-input" type="file" accept="image/*" hidden disabled />
             </label>
           </div>
         </section>
 
         <aside class="sidebar">
           <div class="card">
-            <h2>Model</h2>
-            <div class="model-picker">
-              <select id="model-select" aria-label="Select ONNX model"></select>
-              <label class="upload-btn secondary small-btn" title="Load a local .onnx file in browser">
-                Load .onnx
-                <input id="onnx-input" type="file" accept=".onnx" hidden />
-              </label>
+            <div class="card-head">
+              <h2>Eye State</h2>
+              <span class="state-chip" id="tracking-chip">Idle</span>
             </div>
-            <p class="model-desc" id="model-desc">Loading model registry…</p>
+            <div class="eye-readout" id="readout-left">
+              <div class="eye-head">
+                <span>Left Eye <small class="dim" id="box-left-dim"></small></span>
+                <strong id="state-left">--</strong>
+              </div>
+              <div class="bar"><div class="bar-fill" id="bar-left"></div></div>
+            </div>
+            <div class="eye-readout" id="readout-right">
+              <div class="eye-head">
+                <span>Right Eye <small class="dim" id="box-right-dim"></small></span>
+                <strong id="state-right">--</strong>
+              </div>
+              <div class="bar"><div class="bar-fill" id="bar-right"></div></div>
+            </div>
           </div>
 
           <div class="card">
-            <h2>Eye Crops (96×96)</h2>
+            <div class="card-head">
+              <h2>Eye Crops (96×96)</h2>
+              <span class="dim" id="mode-chip">Grayscale [0,1]</span>
+            </div>
             <div class="crops-grid">
               <div class="crop-box">
                 <canvas id="crop-left" width="96" height="96"></canvas>
@@ -72,29 +101,57 @@
           </div>
 
           <div class="card">
-            <h2>Eye State</h2>
-            <div class="eye-readout" id="readout-left">
-              <div class="eye-head"><span>Left Eye</span><strong id="state-left">--</strong></div>
-              <div class="bar"><div class="bar-fill" id="bar-left"></div></div>
-            </div>
-            <div class="eye-readout" id="readout-right">
-              <div class="eye-head"><span>Right Eye</span><strong id="state-right">--</strong></div>
-              <div class="bar"><div class="bar-fill" id="bar-right"></div></div>
-            </div>
+            <h2>Attributes</h2>
+            <dl class="attr-list" id="attr-list">
+              <div>
+                <dt>Glasses</dt>
+                <dd><span id="attr-glasses">--</span></dd>
+              </div>
+              <div>
+                <dt>Reflection</dt>
+                <dd><span id="attr-reflection">--</span></dd>
+              </div>
+              <div>
+                <dt>Lighting</dt>
+                <dd><span id="attr-lighting">--</span></dd>
+              </div>
+              <div>
+                <dt>Gender <small class="dim">(dataset attr)</small></dt>
+                <dd><span id="attr-gender">--</span></dd>
+              </div>
+              <div>
+                <dt>Sensor</dt>
+                <dd><span id="attr-sensor">--</span></dd>
+              </div>
+            </dl>
           </div>
 
           <div class="card">
-            <h2>Attributes</h2>
-            <dl class="attr-list" id="attr-list">
-              <div><dt>Glasses</dt><dd id="attr-glasses">--</dd></div>
-              <div><dt>Reflection</dt><dd id="attr-reflection">--</dd></div>
-              <div><dt>Lighting</dt><dd id="attr-lighting">--</dd></div>
-              <div><dt>Gender</dt><dd id="attr-gender">--</dd></div>
-              <div><dt>Sensor</dt><dd id="attr-sensor">--</dd></div>
-            </dl>
+            <div class="card-head">
+              <h2>Model &amp; Runtime</h2>
+              <span class="dim" id="runtime-ep">--</span>
+            </div>
+            <div class="model-picker">
+              <select id="model-select" aria-label="Select ONNX model" disabled></select>
+              <label class="upload-btn secondary small-btn is-disabled" id="onnx-label" title="Load a local .onnx file in browser">
+                Load .onnx
+                <input id="onnx-input" type="file" accept=".onnx" hidden disabled />
+              </label>
+            </div>
+            <p class="model-desc" id="model-desc">Loading model registry…</p>
+            <div class="spec-grid">
+              <div><span>Tensor</span><strong id="spec-input">[N, 3, 96, 96]</strong></div>
+              <div><span>Outputs</span><strong id="spec-outputs">6 heads</strong></div>
+              <div><span>Detect</span><strong id="detect-val">-- ms</strong></div>
+            </div>
           </div>
         </aside>
       </main>
+
+      <footer class="footer">
+        <span>100% client-side browser inference — no video or images leave your device.</span>
+        <span>Dataset attribute classifier (not medical diagnosis).</span>
+      </footer>
     </div>
 
     <video id="webcam" playsinline muted hidden></video>
