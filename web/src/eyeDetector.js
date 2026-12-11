@@ -20,10 +20,20 @@ function getLandmarkerModelUrl() {
 const EYE_LANDMARKS = {
   A: {
     corners: [33, 133],
+    lidPairs: [
+      [160, 144],
+      [159, 145],
+      [158, 153],
+    ],
     contour: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
   },
   B: {
     corners: [362, 263],
+    lidPairs: [
+      [387, 373],
+      [386, 374],
+      [385, 380],
+    ],
     contour: [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398],
   },
 };
@@ -42,7 +52,7 @@ class LowPass {
   }
 }
 
-class OneEuroFilter {
+export class OneEuroFilter {
   constructor(minCutoff = 1.1, beta = 0.035, dCutoff = 1.0) {
     this.minCutoff = minCutoff;
     this.beta = beta;
@@ -123,7 +133,35 @@ function squareFromLandmarks(landmarks, spec, width, height) {
 
   // Keep balanced margin around brow/cheek so eye crops are not over-cropped
   const size = Math.max(32, span * 1.80, (maxX - minX) * 1.65, (maxY - minY) * 2.35);
-  return { cx, cy, size };
+
+  let lidSum = 0;
+  for (const [upIdx, loIdx] of spec.lidPairs) {
+    const up = landmarks[upIdx];
+    const lo = landmarks[loIdx];
+    lidSum += Math.hypot((up.x - lo.x) * width, (up.y - lo.y) * height);
+  }
+  const ear = span > 1 ? lidSum / spec.lidPairs.length / span : 0;
+
+  return {
+    cx,
+    cy,
+    size,
+    c0: { x: c0x, y: c0y },
+    c1: { x: c1x, y: c1y },
+    span,
+    ear,
+  };
+}
+
+function extractHeadPose(matrixData) {
+  if (!matrixData || matrixData.length < 11) {
+    return { yaw: 0, pitch: 0, roll: 0 };
+  }
+  // 4x4 column-major matrix from MediaPipe FaceLandmarker
+  const yaw = Math.atan2(matrixData[8], matrixData[10]);
+  const pitch = Math.asin(Math.max(-1, Math.min(1, -matrixData[9])));
+  const roll = Math.atan2(matrixData[1], matrixData[5]);
+  return { yaw, pitch, roll };
 }
 
 function toClampedRect(cx, cy, size, width, height) {
@@ -163,7 +201,7 @@ export class BrowserEyeDetector {
         runningMode: "VIDEO",
         numFaces: 1,
         outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false,
+        outputFacialTransformationMatrixes: true,
       });
     } catch {
       this.landmarker = await FaceLandmarker.createFromOptions(vision, {
@@ -174,7 +212,7 @@ export class BrowserEyeDetector {
         runningMode: "VIDEO",
         numFaces: 1,
         outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false,
+        outputFacialTransformationMatrixes: true,
       });
     }
     this.mode = "VIDEO";
@@ -212,10 +250,17 @@ export class BrowserEyeDetector {
     const tSec = timestampMs / 1000.0;
     const smLeft = this.smoothers.left.update(rawLeft.cx, rawLeft.cy, rawLeft.size, tSec);
     const smRight = this.smoothers.right.update(rawRight.cx, rawRight.cy, rawRight.size, tSec);
+    const headPose = extractHeadPose(res.facialTransformationMatrixes?.[0]?.data);
 
     return {
       left: toClampedRect(smLeft.cx, smLeft.cy, smLeft.size, w, h),
       right: toClampedRect(smRight.cx, smRight.cy, smRight.size, w, h),
+      corners: {
+        left: { c0: rawLeft.c0, c1: rawLeft.c1, span: rawLeft.span, ear: rawLeft.ear },
+        right: { c0: rawRight.c0, c1: rawRight.c1, span: rawRight.span, ear: rawRight.ear },
+      },
+      ear: 0.5 * (rawLeft.ear + rawRight.ear),
+      headPose,
     };
   }
 

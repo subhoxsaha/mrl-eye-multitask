@@ -1,0 +1,35 @@
+{
+  "seed": 42,
+  "images": {
+    "train": 19632,
+    "val": 4317,
+    "test": 4728
+  },
+  "subjects": {
+    "train": 94,
+    "val": 20,
+    "test": 21
+  },
+  "by_source": {
+    "train": {
+      "gi4e": 1728,
+      "mpiigaze": 14454,
+      "neuroeye": 3450
+    },
+    "val": {
+      "gi4e": 360,
+      "mpiigaze": 3110,
+      "neuroeye": 847
+    },
+    "test": {
+      "gi4e": 384,
+      "mpiigaze": 3744,
+      "neuroeye": 600
+    }
+  },
+  "subject_overlap": {
+    "train_val": [],
+    "train_test": [],
+    "val_test": []
+  }
+}

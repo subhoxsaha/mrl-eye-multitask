@@ -1,0 +1,47 @@
+{
+  "checkpoint": "runs/pupil/best.pt",
+  "epoch": 22,
+  "split": "test",
+  "overall": {
+    "n": 4728,
+    "mean_norm_err": 0.03321,
+    "median_norm_err": 0.02753,
+    "p95_norm_err": 0.07928,
+    "mean_px_64w": 2.125,
+    "within_2pct": 0.3619,
+    "within_5pct": 0.7923,
+    "within_10pct": 0.9837
+  },
+  "by_source": {
+    "gi4e": {
+      "n": 384,
+      "mean_norm_err": 0.01328,
+      "median_norm_err": 0.01218,
+      "p95_norm_err": 0.0266,
+      "mean_px_64w": 0.85,
+      "within_2pct": 0.8255,
+      "within_5pct": 1.0,
+      "within_10pct": 1.0
+    },
+    "mpiigaze": {
+      "n": 3744,
+      "mean_norm_err": 0.03859,
+      "median_norm_err": 0.03374,
+      "p95_norm_err": 0.0834,
+      "mean_px_64w": 2.47,
+      "within_2pct": 0.2294,
+      "within_5pct": 0.738,
+      "within_10pct": 0.9794
+    },
+    "neuroeye": {
+      "n": 600,
+      "mean_norm_err": 0.01236,
+      "median_norm_err": 0.01168,
+      "p95_norm_err": 0.02374,
+      "mean_px_64w": 0.791,
+      "within_2pct": 0.8917,
+      "within_5pct": 0.9983,
+      "within_10pct": 1.0
+    }
+  }
+}

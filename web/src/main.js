@@ -3,6 +3,7 @@ import * as ort from "onnxruntime-web/webgpu";
 import { BrowserEyeDetector } from "./eyeDetector.js";
 import { EyePreprocessor, IMAGE_SIZE, PLANE_SIZE } from "./preprocess.js";
 import { DiseaseScreeningController } from "./diseaseScreening.js";
+import { GazeCursorController } from "./gazeControl.js";
 
 const TASKS = ["gender", "glasses", "eye_state", "reflection", "lighting", "sensor"];
 const LABEL_NAMES = {
@@ -78,6 +79,7 @@ const els = {
   navTabs: Array.from(document.querySelectorAll(".nav-tab")),
   viewPanels: {
     live: document.getElementById("tab-live"),
+    gaze: document.getElementById("tab-gaze"),
     disease: document.getElementById("tab-disease"),
     benchmarks: document.getElementById("tab-benchmarks"),
     specs: document.getElementById("tab-specs"),
@@ -103,6 +105,16 @@ const preprocessor = new EyePreprocessor(2);
 const diseaseCtrl = new DiseaseScreeningController({
   onBeforeStartCamera: () => {
     if (streaming) stopWebcam(true);
+    if (gazeCtrl.streaming) gazeCtrl.stopCamera(true);
+  },
+});
+const gazeCtrl = new GazeCursorController({
+  detector,
+  ort,
+  resolveAssetUrl,
+  onBeforeStartCamera: () => {
+    if (streaming) stopWebcam(true);
+    if (diseaseCtrl.streaming) diseaseCtrl.stopCamera(true);
   },
 });
 
@@ -137,8 +149,15 @@ function switchTab(tabName) {
   if (tabName !== "disease" && diseaseCtrl.streaming) {
     diseaseCtrl.stopCamera(true);
   }
+  if (tabName !== "gaze" && gazeCtrl.streaming) {
+    gazeCtrl.stopCamera(true);
+  }
   if (tabName === "live") {
     requestAnimationFrame(() => fitCanvasToWrap(els.stage));
+  }
+  if (tabName === "gaze") {
+    gazeCtrl.ensureInitialized();
+    requestAnimationFrame(() => gazeCtrl.fitPreview());
   }
   if (tabName === "disease") {
     diseaseCtrl.ensureInitialized();
@@ -922,6 +941,7 @@ async function startWebcam() {
     throw new Error("Webcam API requires HTTPS (or localhost).");
   }
   if (diseaseCtrl.streaming) diseaseCtrl.stopCamera(true);
+  if (gazeCtrl.streaming) gazeCtrl.stopCamera(true);
 
   setUIState("starting_camera");
   let stream;
@@ -1104,5 +1124,6 @@ els.fileInput.addEventListener("change", (e) => {
   e.target.value = "";
 });
 
+window.addEventListener("resize", () => gazeCtrl.fitPreview());
 fitCanvasToWrap(els.stage);
 initApp();

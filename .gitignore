@@ -8,6 +8,7 @@ __pycache__/
 dataset/
 manifest.csv
 splits/*.csv
+splits_pupil/*.csv
 runs/**/*.pt
 runs/**/test/
 *.pt
