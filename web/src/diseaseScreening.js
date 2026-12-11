@@ -51,6 +51,21 @@ export class DiseaseScreeningController {
     };
 
     this.bindEvents();
+    if (typeof ResizeObserver !== "undefined" && this.els.previewCanvas?.parentElement) {
+      new ResizeObserver(() => this.fitPreview()).observe(this.els.previewCanvas.parentElement);
+    }
+  }
+
+  fitPreview() {
+    const canvas = this.els.previewCanvas;
+    const wrap = canvas?.parentElement;
+    if (!wrap || !canvas.width || !canvas.height) return;
+    const cw = wrap.clientWidth;
+    const ch = wrap.clientHeight;
+    if (cw <= 0 || ch <= 0) return;
+    const scale = Math.min(cw / canvas.width, ch / canvas.height);
+    canvas.style.width = `${Math.max(1, Math.floor(canvas.width * scale))}px`;
+    canvas.style.height = `${Math.max(1, Math.floor(canvas.height * scale))}px`;
   }
 
   bindEvents() {
@@ -256,6 +271,7 @@ export class DiseaseScreeningController {
       preview.width = width;
       preview.height = height;
       preview.getContext("2d").drawImage(source, 0, 0, width, height);
+      this.fitPreview();
       this.els.emptyOverlay?.classList.add("hidden");
 
       const shape = this.metadata.input_shape || [1, 3, 224, 224];

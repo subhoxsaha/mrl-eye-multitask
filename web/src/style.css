@@ -291,11 +291,7 @@ body {
 #stage,
 #disease-preview {
   display: block;
-  width: 100%;
-  height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  flex: none;
   background: #000000;
 }
 
@@ -817,13 +813,9 @@ button:disabled,
   }
 
   .canvas-wrap {
-    min-height: 210px;
-    max-height: 52dvh;
-  }
-
-  #stage,
-  #disease-preview {
-    max-height: 52dvh;
+    flex: none;
+    height: 46dvh;
+    min-height: 220px;
   }
 
   .sidebar {
@@ -869,10 +861,9 @@ button:disabled,
     align-items: flex-start;
   }
 
-  .canvas-wrap,
-  #stage,
-  #disease-preview {
-    max-height: 46dvh;
+  .canvas-wrap {
+    height: 42dvh;
+    min-height: 200px;
   }
 
   .controls {

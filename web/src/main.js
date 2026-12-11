@@ -147,8 +147,12 @@ function switchTab(tabName) {
   for (const [key, panel] of Object.entries(els.viewPanels)) {
     panel?.classList.toggle("active", key === tabName);
   }
+  if (tabName === "live") {
+    requestAnimationFrame(() => fitCanvasToWrap(els.stage));
+  }
   if (tabName === "disease") {
     diseaseCtrl.ensureInitialized();
+    requestAnimationFrame(() => diseaseCtrl.fitPreview());
   }
 }
 
@@ -821,6 +825,23 @@ async function initApp() {
   }
 }
 
+function fitCanvasToWrap(canvas) {
+  const wrap = canvas?.parentElement;
+  if (!wrap || !canvas.width || !canvas.height) return;
+  const cw = wrap.clientWidth;
+  const ch = wrap.clientHeight;
+  if (cw <= 0 || ch <= 0) return;
+  const scale = Math.min(cw / canvas.width, ch / canvas.height);
+  canvas.style.width = `${Math.max(1, Math.floor(canvas.width * scale))}px`;
+  canvas.style.height = `${Math.max(1, Math.floor(canvas.height * scale))}px`;
+}
+
+if (typeof ResizeObserver !== "undefined") {
+  const stageRO = new ResizeObserver(() => fitCanvasToWrap(els.stage));
+  if (els.stage?.parentElement) stageRO.observe(els.stage.parentElement);
+}
+window.addEventListener("resize", () => fitCanvasToWrap(els.stage));
+
 function prepareWorkFrame(src, width, height, flipX) {
   if (workCanvas.width !== width || workCanvas.height !== height) {
     workCanvas.width = width;
@@ -829,6 +850,7 @@ function prepareWorkFrame(src, width, height, flipX) {
     els.stage.height = height;
     els.resVal.textContent = `${width}×${height}`;
   }
+  fitCanvasToWrap(els.stage);
   workCtx.save();
   workCtx.clearRect(0, 0, width, height);
   if (flipX) {
@@ -913,9 +935,9 @@ async function startWebcam() {
   setUIState("starting_camera");
   let stream;
   try {
-    // Request native camera aspect ratio without forcing a 16:9 crop on 4:3 sensors
+    // Request native camera aspect ratio without forcing width/height cropping
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode, width: { ideal: 960 } },
+      video: { facingMode },
       audio: false,
     });
   } catch (err) {
@@ -926,7 +948,7 @@ async function startWebcam() {
       els.btnMirror.textContent = "Mirror: On";
       els.btnMirror.setAttribute("aria-pressed", "true");
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 960 } },
+        video: { facingMode: "user" },
         audio: false,
       });
     } else {
@@ -1091,4 +1113,5 @@ els.fileInput.addEventListener("change", (e) => {
   e.target.value = "";
 });
 
+fitCanvasToWrap(els.stage);
 initApp();
