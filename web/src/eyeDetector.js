@@ -93,7 +93,11 @@ class EyeBoxSmoother {
 function squareFromLandmarks(landmarks, spec, width, height) {
   const c0 = landmarks[spec.corners[0]];
   const c1 = landmarks[spec.corners[1]];
-  const span = Math.hypot((c1.x - c0.x) * width, (c1.y - c0.y) * height);
+  const c0x = c0.x * width;
+  const c0y = c0.y * height;
+  const c1x = c1.x * width;
+  const c1y = c1.y * height;
+  const span = Math.hypot(c1x - c0x, c1y - c0y);
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -108,10 +112,16 @@ function squareFromLandmarks(landmarks, spec, width, height) {
     if (py > maxY) maxY = py;
   }
 
-  const cx = 0.5 * (minX + maxX);
-  const cy = 0.5 * (minY + maxY);
-  // Corner span keeps square crop size stable even when eyelids close
-  const size = Math.max(24, span * 1.6, (maxX - minX) * 1.45, (maxY - minY) * 2.2);
+  // Anchor center to eye corners horizontally and blend with lid midpoint vertically
+  // so boxes stay centered on the eye even during full blinks
+  const cornerMidX = 0.5 * (c0x + c1x);
+  const cornerMidY = 0.5 * (c0y + c1y);
+  const contourMidX = 0.5 * (minX + maxX);
+  const contourMidY = 0.5 * (minY + maxY);
+  const cx = 0.65 * cornerMidX + 0.35 * contourMidX;
+  const cy = 0.60 * cornerMidY + 0.40 * contourMidY;
+
+  const size = Math.max(28, span * 1.55, (maxX - minX) * 1.45, (maxY - minY) * 2.0);
   return { cx, cy, size };
 }
 

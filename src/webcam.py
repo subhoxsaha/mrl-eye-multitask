@@ -360,9 +360,11 @@ def _draw_eye_box(canvas, rect, label, color):
         cv2.line(canvas, (px, py), (px, py + dy * c), color, 2, cv2.LINE_AA)
 
     (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+    ch, cw = canvas.shape[:2]
+    lx = max(2, min(cw - tw - 12, x1))
     ly = max(th + 8, y1 - 6)
-    cv2.rectangle(canvas, (x1, ly - th - 6), (x1 + tw + 10, ly + 2), (16, 18, 22), -1)
-    cv2.putText(canvas, label, (x1 + 5, ly - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
+    cv2.rectangle(canvas, (lx, ly - th - 6), (lx + tw + 10, ly + 2), (16, 18, 22), -1)
+    cv2.putText(canvas, label, (lx + 5, ly - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
 
 
 def _draw_eye_insets(canvas, insets):

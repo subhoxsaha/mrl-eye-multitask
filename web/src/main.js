@@ -321,15 +321,31 @@ function smoothTaskProbs(side, task, rawProbs) {
 }
 
 function drawEyeBox(ctx, rect, label, isOpen) {
-  const { x1, y1, x2, y2 } = rect;
-  const color = isOpen ? "#22e58b" : "#ff9436";
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  const cw = ctx.canvas.width;
+  const ch = ctx.canvas.height;
+  const scale = Math.max(0.85, Math.min(4.0, Math.max(cw, ch) / 720));
 
-  const tick = Math.max(8, Math.min(16, (x2 - x1) * 0.25));
-  ctx.lineWidth = 3;
+  const x1 = Math.max(1, Math.min(cw - 2, rect.x1));
+  const y1 = Math.max(1, Math.min(ch - 2, rect.y1));
+  const x2 = Math.max(x1 + 2, Math.min(cw - 1, rect.x2));
+  const y2 = Math.max(y1 + 2, Math.min(ch - 1, rect.y2));
+
+  const color = isOpen ? "#22e58b" : "#ff9436";
+  const boxW = x2 - x1;
+  const boxH = y2 - y1;
+
+  ctx.save();
+  // Subtle translucent fill tint + crisp outer frame + corner brackets
+  ctx.fillStyle = isOpen ? "rgba(34, 229, 139, 0.06)" : "rgba(255, 148, 54, 0.08)";
+  ctx.fillRect(x1, y1, boxW, boxH);
+
+  ctx.strokeStyle = isOpen ? "rgba(34, 229, 139, 0.55)" : "rgba(255, 148, 54, 0.65)";
+  ctx.lineWidth = Math.max(1.25, 1.5 * scale);
+  ctx.strokeRect(x1, y1, boxW, boxH);
+
+  const tick = Math.max(8 * scale, Math.min(20 * scale, Math.min(boxW, boxH) * 0.28));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, 2.75 * scale);
   const corners = [
     [x1, y1, 1, 1],
     [x2, y1, -1, 1],
@@ -344,13 +360,25 @@ function drawEyeBox(ctx, rect, label, isOpen) {
     ctx.stroke();
   }
 
-  ctx.font = "600 13px Inter, system-ui, sans-serif";
+  const fontPx = Math.round(13 * scale);
+  const padX = Math.round(7 * scale);
+  const pillH = Math.round(22 * scale);
+  ctx.font = `600 ${fontPx}px Inter, system-ui, sans-serif`;
   const textW = ctx.measureText(label).width;
-  const ly = Math.max(20, y1 - 6);
-  ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
-  ctx.fillRect(x1, ly - 17, textW + 12, 20);
+  const pillW = Math.min(cw - 4, textW + padX * 2);
+
+  const lx = Math.max(2, Math.min(cw - pillW - 2, x1));
+  const ly = y1 - pillH - 4 >= 2 ? y1 - pillH - 4 : Math.min(ch - pillH - 2, y1 + 4);
+
+  ctx.fillStyle = "rgba(0, 0, 0, 0.88)";
+  ctx.fillRect(lx, ly, pillW, pillH);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1, 1.2 * scale);
+  ctx.strokeRect(lx, ly, pillW, pillH);
+
   ctx.fillStyle = color;
-  ctx.fillText(label, x1 + 6, ly - 3);
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, lx + padX, ly + pillH * 0.5 + 0.5);
   ctx.restore();
 }
 
@@ -637,12 +665,13 @@ async function initApp() {
   }
 }
 
-function drawFrameToCanvas(src, width, height, flipX) {
+function prepareWorkFrame(src, width, height, flipX) {
   if (workCanvas.width !== width || workCanvas.height !== height) {
     workCanvas.width = width;
     workCanvas.height = height;
     els.stage.width = width;
     els.stage.height = height;
+    els.stage.style.aspectRatio = `${width} / ${height}`;
     els.resVal.textContent = `${width}×${height}`;
   }
   workCtx.save();
@@ -653,7 +682,13 @@ function drawFrameToCanvas(src, width, height, flipX) {
   }
   workCtx.drawImage(src, 0, 0, width, height);
   workCtx.restore();
+}
+
+function presentStage(boxesWithLabels = []) {
   stageCtx.drawImage(workCanvas, 0, 0);
+  for (const { rect, label, isOpen } of boxesWithLabels) {
+    drawEyeBox(stageCtx, rect, label, isOpen);
+  }
 }
 
 async function processWebcamFrame() {
@@ -669,7 +704,7 @@ async function processWebcamFrame() {
   const vw = els.video.videoWidth;
   const vh = els.video.videoHeight;
   if (vw > 0 && vh > 0) {
-    drawFrameToCanvas(els.video, vw, vh, mirror);
+    prepareWorkFrame(els.video, vw, vh, mirror);
     const td0 = performance.now();
     const eyes = await detector.detectVideo(workCanvas, now);
     const detMs = performance.now() - td0;
@@ -683,14 +718,19 @@ async function processWebcamFrame() {
         const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
         const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
 
-        drawEyeBox(stageCtx, eyes.left, `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, lInfo.raw === "1");
-        drawEyeBox(stageCtx, eyes.right, `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, rInfo.raw === "1");
+        presentStage([
+          { rect: eyes.left, label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
+          { rect: eyes.right, label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
+        ]);
         updateEyeUI("left", lInfo, eyes.left);
         updateEyeUI("right", rInfo, eyes.right);
         renderAttributes(decoded);
         setUIState("running_detected");
+      } else {
+        presentStage();
       }
     } else if (!eyes && !sessionBusy) {
+      presentStage();
       smoothedProbs = {};
       updateEyeUI("left", null, null, "Scanning…");
       updateEyeUI("right", null, null, "Scanning…");
@@ -698,6 +738,8 @@ async function processWebcamFrame() {
       clearUnusedCrop(els.cropRight);
       renderAttributes([], "Scanning…");
       setUIState("running_no_face");
+    } else {
+      presentStage();
     }
   }
 
@@ -779,7 +821,7 @@ async function handleImageUpload(file) {
   await img.decode();
   URL.revokeObjectURL(img.src);
 
-  drawFrameToCanvas(img, img.naturalWidth, img.naturalHeight, false);
+  prepareWorkFrame(img, img.naturalWidth, img.naturalHeight, false);
 
   const td0 = performance.now();
   const eyes = await detector.detectImage(workCanvas);
@@ -790,24 +832,32 @@ async function handleImageUpload(file) {
     if (decoded) {
       const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
       const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
-      drawEyeBox(stageCtx, eyes.left, `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, lInfo.raw === "1");
-      drawEyeBox(stageCtx, eyes.right, `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, rInfo.raw === "1");
+      presentStage([
+        { rect: eyes.left, label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
+        { rect: eyes.right, label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
+      ]);
       updateEyeUI("left", lInfo, eyes.left);
       updateEyeUI("right", rInfo, eyes.right);
       renderAttributes(decoded);
       setUIState("image_mode", { direct: false });
+    } else {
+      presentStage();
     }
   } else {
     const fullBox = { x1: 0, y1: 0, x2: workCanvas.width, y2: workCanvas.height };
     const decoded = await runBatchedInference(workCanvas, [fullBox], [els.cropLeft], false);
     if (decoded) {
       const info = argmaxInfo("eye_state", decoded[0].eye_state);
-      drawEyeBox(stageCtx, fullBox, `EYE: ${info.name.toUpperCase()} ${info.conf.toFixed(0)}%`, info.raw === "1");
+      presentStage([
+        { rect: fullBox, label: `EYE: ${info.name.toUpperCase()} ${info.conf.toFixed(0)}%`, isOpen: info.raw === "1" },
+      ]);
       updateEyeUI("left", info, fullBox);
       updateEyeUI("right", null);
       clearUnusedCrop(els.cropRight);
       renderAttributes(decoded);
       setUIState("image_mode", { direct: true });
+    } else {
+      presentStage();
     }
   }
 }

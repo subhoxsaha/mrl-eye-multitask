@@ -240,10 +240,10 @@ body {
 
 #stage {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   max-height: 68dvh;
   height: auto;
-  object-fit: contain;
   background: #000000;
 }
 
