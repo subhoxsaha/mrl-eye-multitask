@@ -121,7 +121,8 @@ function squareFromLandmarks(landmarks, spec, width, height) {
   const cx = 0.65 * cornerMidX + 0.35 * contourMidX;
   const cy = 0.60 * cornerMidY + 0.40 * contourMidY;
 
-  const size = Math.max(28, span * 1.55, (maxX - minX) * 1.45, (maxY - minY) * 2.0);
+  // Keep balanced margin around brow/cheek so eye crops are not over-cropped
+  const size = Math.max(32, span * 1.80, (maxX - minX) * 1.65, (maxY - minY) * 2.35);
   return { cx, cy, size };
 }
 

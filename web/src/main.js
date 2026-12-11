@@ -2,6 +2,7 @@ import "./style.css";
 import * as ort from "onnxruntime-web/webgpu";
 import { BrowserEyeDetector } from "./eyeDetector.js";
 import { EyePreprocessor, IMAGE_SIZE, PLANE_SIZE } from "./preprocess.js";
+import { DiseaseScreeningController } from "./diseaseScreening.js";
 
 const TASKS = ["gender", "glasses", "eye_state", "reflection", "lighting", "sensor"];
 const LABEL_NAMES = {
@@ -77,6 +78,7 @@ const els = {
   navTabs: Array.from(document.querySelectorAll(".nav-tab")),
   viewPanels: {
     live: document.getElementById("tab-live"),
+    disease: document.getElementById("tab-disease"),
     benchmarks: document.getElementById("tab-benchmarks"),
     specs: document.getElementById("tab-specs"),
   },
@@ -96,8 +98,26 @@ const stageCtx = els.stage.getContext("2d");
 const workCanvas = document.createElement("canvas");
 const workCtx = workCanvas.getContext("2d");
 
+let lastLiveEyeRect = null;
+const snapEyeCanvas = document.createElement("canvas");
+
+function captureLiveEyeCanvas() {
+  if (!streaming || workCanvas.width <= 0 || workCanvas.height <= 0) return null;
+  if (!lastLiveEyeRect) return workCanvas;
+  const { x1, y1, x2, y2 } = lastLiveEyeRect;
+  const w = Math.max(1, x2 - x1);
+  const h = Math.max(1, y2 - y1);
+  snapEyeCanvas.width = w;
+  snapEyeCanvas.height = h;
+  snapEyeCanvas.getContext("2d").drawImage(workCanvas, x1, y1, w, h, 0, 0, w, h);
+  return snapEyeCanvas;
+}
+
 const detector = new BrowserEyeDetector();
 const preprocessor = new EyePreprocessor(2);
+const diseaseCtrl = new DiseaseScreeningController({
+  getLiveEyeCrop: captureLiveEyeCanvas,
+});
 
 let session = null;
 let appReady = false;
@@ -126,6 +146,9 @@ function switchTab(tabName) {
   }
   for (const [key, panel] of Object.entries(els.viewPanels)) {
     panel?.classList.toggle("active", key === tabName);
+  }
+  if (tabName === "disease") {
+    diseaseCtrl.ensureInitialized();
   }
 }
 
@@ -804,7 +827,6 @@ function prepareWorkFrame(src, width, height, flipX) {
     workCanvas.height = height;
     els.stage.width = width;
     els.stage.height = height;
-    els.stage.style.aspectRatio = `${width} / ${height}`;
     els.resVal.textContent = `${width}×${height}`;
   }
   workCtx.save();
@@ -851,6 +873,7 @@ async function processWebcamFrame() {
         const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
         const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
 
+        lastLiveEyeRect = eyes.left;
         presentStage([
           { rect: eyes.left, label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
           { rect: eyes.right, label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
@@ -890,8 +913,9 @@ async function startWebcam() {
   setUIState("starting_camera");
   let stream;
   try {
+    // Request native camera aspect ratio without forcing a 16:9 crop on 4:3 sensors
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode },
+      video: { facingMode, width: { ideal: 960 } },
       audio: false,
     });
   } catch (err) {
@@ -902,7 +926,7 @@ async function startWebcam() {
       els.btnMirror.textContent = "Mirror: On";
       els.btnMirror.setAttribute("aria-pressed", "true");
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+        video: { facingMode: "user", width: { ideal: 960 } },
         audio: false,
       });
     } else {

@@ -20,6 +20,7 @@
 
         <nav class="nav-tabs" aria-label="Primary sections">
           <button class="nav-tab active" type="button" data-tab="live" aria-selected="true">Live</button>
+          <button class="nav-tab" type="button" data-tab="disease" aria-selected="false">Disease</button>
           <button class="nav-tab" type="button" data-tab="benchmarks" aria-selected="false">Benchmarks</button>
           <button class="nav-tab" type="button" data-tab="specs" aria-selected="false">Specs</button>
         </nav>
@@ -131,7 +132,70 @@
         </div>
       </main>
 
-      <!-- TAB 2: BENCHMARKS -->
+      <!-- TAB 2: EYE DISEASE SCREENING -->
+      <section class="view-panel" id="tab-disease">
+        <div class="workspace">
+          <section class="stage-card">
+            <div class="canvas-wrap">
+              <canvas id="disease-preview" width="640" height="480"></canvas>
+              <div class="empty-overlay" id="disease-empty">
+                <div class="overlay-card">
+                  <div class="spinner" id="disease-spinner" aria-hidden="true"></div>
+                  <p class="overlay-title" id="disease-empty-title">Loading Disease Model…</p>
+                  <p class="overlay-sub" id="disease-empty-sub">Preparing ONNX Runtime Web</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="banner hidden" id="disease-warn" role="status"></div>
+
+            <div class="controls">
+              <label class="upload-btn primary is-disabled" id="disease-upload-label">
+                Upload Eye Photo
+                <input id="disease-file-input" type="file" accept="image/*" hidden disabled />
+              </label>
+              <button id="disease-snap-btn" class="secondary" type="button" disabled>Snap from Live Camera</button>
+              <select id="disease-variant" aria-label="Disease model precision" disabled>
+                <option value="fp32">FP32 · 17 MB (Primary)</option>
+                <option value="int8">INT8 · 4.3 MB (Fast)</option>
+              </select>
+            </div>
+          </section>
+
+          <aside class="sidebar">
+            <div class="card">
+              <div class="card-head">
+                <h2>Disease Screening</h2>
+                <span class="pill" id="disease-ep-badge">Idle</span>
+              </div>
+              <div class="disease-top">
+                <div>
+                  <span class="dim">Top Prediction</span>
+                  <strong class="disease-top-name" id="disease-top-class">--</strong>
+                </div>
+                <div class="disease-top-stats">
+                  <strong id="disease-top-conf">--</strong>
+                  <span class="dim" id="disease-infer-ms">-- ms</span>
+                </div>
+              </div>
+              <div class="disease-probs" id="disease-probs-list"></div>
+              <p class="model-desc" id="disease-meta-bench">Educational / screening assistance only — not a medical diagnosis.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>Symptom Cross-Check</h2>
+                <button id="disease-clear-symptoms" class="bench-use-btn secondary" type="button">Clear</button>
+              </div>
+              <div class="symptoms-wrap" id="disease-symptoms"></div>
+              <p class="model-desc" id="disease-symptom-match">Select any symptoms above to cross-check with the image prediction.</p>
+              <p class="disclaimer-line">For educational and screening assistance only — consult an eye care professional for medical diagnosis.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 3: BENCHMARKS -->
       <section class="view-panel" id="tab-benchmarks">
         <div class="scroll-page">
           <div class="card">
