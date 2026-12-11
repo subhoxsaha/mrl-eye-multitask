@@ -680,6 +680,64 @@ button:disabled,
   gap: 4px;
 }
 
+.optics-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: #000000;
+  border: 1px solid var(--border);
+}
+
+.zoom-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.zoom-control input[type="range"] {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.zoom-control strong {
+  font-size: 0.8rem;
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.filter-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filter-chip {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.filter-chip.active {
+  background: #071324;
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
 #disease-variant {
   min-height: 40px;
   padding: 6px 10px;

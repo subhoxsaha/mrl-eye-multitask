@@ -138,6 +138,7 @@
           <section class="stage-card">
             <div class="canvas-wrap">
               <canvas id="disease-preview" width="640" height="480"></canvas>
+              <div class="stage-pill hidden" id="disease-stage-pill" role="status"></div>
               <div class="empty-overlay" id="disease-empty">
                 <div class="overlay-card">
                   <div class="spinner" id="disease-spinner" aria-hidden="true"></div>
@@ -149,15 +150,32 @@
 
             <div class="banner hidden" id="disease-warn" role="status"></div>
 
+            <div class="optics-bar">
+              <label class="zoom-control">
+                <span class="dim">Zoom</span>
+                <input id="disease-zoom" type="range" min="1.0" max="3.5" step="0.1" value="1.8" />
+                <strong id="disease-zoom-val">1.8×</strong>
+              </label>
+
+              <div class="filter-group" id="disease-filters" role="group" aria-label="Enhancement filter">
+                <button class="filter-chip active" type="button" data-filter="natural">Natural</button>
+                <button class="filter-chip" type="button" data-filter="clarity">Clarity</button>
+                <button class="filter-chip" type="button" data-filter="lowlight">Low-Light</button>
+                <button class="filter-chip" type="button" data-filter="vessel">Vessel</button>
+              </div>
+            </div>
+
             <div class="controls">
-              <label class="upload-btn primary is-disabled" id="disease-upload-label">
-                Upload Eye Photo
+              <button id="disease-cam-btn" class="primary" type="button" disabled>Start Camera</button>
+              <button id="disease-freeze-btn" class="secondary" type="button" disabled>Freeze</button>
+              <button id="disease-facing-btn" class="secondary" type="button" disabled>Front Cam</button>
+              <label class="upload-btn secondary is-disabled" id="disease-upload-label">
+                Upload Photo
                 <input id="disease-file-input" type="file" accept="image/*" hidden disabled />
               </label>
-              <button id="disease-snap-btn" class="secondary" type="button" disabled>Snap from Live Camera</button>
               <select id="disease-variant" aria-label="Disease model precision" disabled>
-                <option value="fp32">FP32 · 17 MB (Primary)</option>
-                <option value="int8">INT8 · 4.3 MB (Fast)</option>
+                <option value="fp32">FP32 · 17 MB</option>
+                <option value="int8">INT8 · 4.3 MB</option>
               </select>
             </div>
           </section>
@@ -302,6 +320,7 @@
     </div>
 
     <video id="webcam" playsinline muted hidden></video>
+    <video id="disease-webcam" playsinline muted hidden></video>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

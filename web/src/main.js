@@ -98,25 +98,12 @@ const stageCtx = els.stage.getContext("2d");
 const workCanvas = document.createElement("canvas");
 const workCtx = workCanvas.getContext("2d");
 
-let lastLiveEyeRect = null;
-const snapEyeCanvas = document.createElement("canvas");
-
-function captureLiveEyeCanvas() {
-  if (!streaming || workCanvas.width <= 0 || workCanvas.height <= 0) return null;
-  if (!lastLiveEyeRect) return workCanvas;
-  const { x1, y1, x2, y2 } = lastLiveEyeRect;
-  const w = Math.max(1, x2 - x1);
-  const h = Math.max(1, y2 - y1);
-  snapEyeCanvas.width = w;
-  snapEyeCanvas.height = h;
-  snapEyeCanvas.getContext("2d").drawImage(workCanvas, x1, y1, w, h, 0, 0, w, h);
-  return snapEyeCanvas;
-}
-
 const detector = new BrowserEyeDetector();
 const preprocessor = new EyePreprocessor(2);
 const diseaseCtrl = new DiseaseScreeningController({
-  getLiveEyeCrop: captureLiveEyeCanvas,
+  onBeforeStartCamera: () => {
+    if (streaming) stopWebcam(true);
+  },
 });
 
 let session = null;
@@ -146,6 +133,9 @@ function switchTab(tabName) {
   }
   for (const [key, panel] of Object.entries(els.viewPanels)) {
     panel?.classList.toggle("active", key === tabName);
+  }
+  if (tabName !== "disease" && diseaseCtrl.streaming) {
+    diseaseCtrl.stopCamera(true);
   }
   if (tabName === "live") {
     requestAnimationFrame(() => fitCanvasToWrap(els.stage));
@@ -895,7 +885,6 @@ async function processWebcamFrame() {
         const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
         const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
 
-        lastLiveEyeRect = eyes.left;
         presentStage([
           { rect: eyes.left, label: `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, isOpen: lInfo.raw === "1" },
           { rect: eyes.right, label: `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, isOpen: rInfo.raw === "1" },
@@ -931,6 +920,7 @@ async function startWebcam() {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Webcam API requires HTTPS (or localhost).");
   }
+  if (diseaseCtrl.streaming) diseaseCtrl.stopCamera(true);
 
   setUIState("starting_camera");
   let stream;
