@@ -107,7 +107,15 @@ Export all available checkpoints for the browser model selector:
 ```bash
 python src/export_web_models.py
 ```
-Then run or deploy the Vite app in [`web/`](web/README.md). Full GitHub CI, Vercel deployment, environment variable, and security/CSP protection instructions are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Android deployment notes are in [`android/README.md`](android/README.md).
+Then run or deploy the Vite app in [`web/`](web/README.md) (`Live`, `Mouse`, `Disease`, `Benchmarks`, and `Specs` views):
+- **Mouse tab**: Hands-free cursor controlled by face center & head movement (`OneEuroFilter`, blink-transition lock, `2.8 s` static auto-recenter) with click triggers powered by the active tiny `eye_model*.onnx` (`eye_state` head) and/or dwell timer.
+- **Full deployment docs**: CI, Vercel configuration, environment variables, and CSP/headers are documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## 8. Companion Android App
+The standalone system-wide Android Head Mouse application (small floating screen bubble, foreground notification controls, minimal settings UI, Accessibility gesture clicker, and OTA APK/ONNX updates) lives in [`subhoxsaha/head-mouse-android`](https://github.com/subhoxsaha/head-mouse-android). See [`android/README.md`](android/README.md) for basic Android ONNX integration notes.
+
+## License
+This repository is dedicated to the public domain under the [CC0 1.0 Universal](LICENSE) license.
 
 ## Important dataset and evaluation notes
 - The filename parser is intentionally strict. It refuses unexpected names instead of silently assigning wrong labels.
