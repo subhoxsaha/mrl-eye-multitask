@@ -152,6 +152,7 @@ export class DiseaseScreeningController {
     const canvas = this.els.previewCanvas;
     const wrap = canvas?.parentElement;
     if (!wrap || !canvas.width || !canvas.height) return;
+    wrap.style.setProperty("--cam-ar", `${canvas.width} / ${canvas.height}`);
     const cw = wrap.clientWidth;
     const ch = wrap.clientHeight;
     if (cw <= 0 || ch <= 0) return;

@@ -872,8 +872,11 @@ button:disabled,
 
   .canvas-wrap {
     flex: none;
-    height: 46dvh;
-    min-height: 220px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--cam-ar, 4 / 3);
+    max-height: 46dvh;
+    min-height: 180px;
   }
 
   .sidebar {
@@ -888,17 +891,22 @@ button:disabled,
 
 @media (max-width: 640px) {
   .app {
-    padding: 8px;
-    gap: 8px;
+    padding: 6px;
+    gap: 6px;
   }
 
   .topbar {
-    padding: 8px 10px;
-    gap: 8px;
+    padding: 7px 9px;
+    gap: 6px;
+    border-radius: 10px;
   }
 
   .brand h1 {
-    font-size: 0.9rem;
+    font-size: 0.86rem;
+  }
+
+  .subline {
+    font-size: 0.68rem;
   }
 
   .nav-tabs {
@@ -906,31 +914,79 @@ button:disabled,
     width: 100%;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
+    padding: 2px;
+  }
+
+  .nav-tab {
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 0.74rem;
   }
 
   .metrics-strip {
     width: 100%;
     justify-content: space-between;
-    padding-top: 6px;
+    padding-top: 4px;
     border-top: 1px solid var(--border);
+    gap: 8px;
   }
 
   .metric {
-    align-items: flex-start;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .metric strong {
+    font-size: 0.78rem;
+  }
+
+  .metric small {
+    font-size: 0.62rem;
+  }
+
+  .stage-card,
+  .card {
+    padding: 8px;
+    border-radius: 10px;
+    gap: 7px;
   }
 
   .canvas-wrap {
-    height: 42dvh;
-    min-height: 200px;
+    max-height: 44dvh;
+    min-height: 170px;
+    border-radius: 8px;
+  }
+
+  .optics-bar {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .filter-chip {
+    min-height: 26px;
+    padding: 3px 8px;
+    font-size: 0.71rem;
   }
 
   .controls {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
-  .controls .primary,
-  .controls .upload-btn {
-    grid-column: 1 / -1;
+  .controls button,
+  .controls .upload-btn,
+  .controls select,
+  #disease-variant {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    border-radius: 7px;
+    flex: 1 1 auto;
+  }
+
+  .controls .primary {
+    flex: 1 1 120px;
   }
 }
