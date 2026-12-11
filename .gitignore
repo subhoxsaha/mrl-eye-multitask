@@ -1,0 +1,27 @@
+# Python & training environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Local dataset, generated CSVs with machine paths, & heavy checkpoints
+dataset/
+manifest.csv
+splits/*.csv
+runs/**/*.pt
+runs/**/test/
+*.pt
+*.pth
+
+# Secrets & local overrides
+.env
+.env.local
+.env.*.local
+.vercel/
+
+# Web build artifacts & generated WASM copies (rebuilt via npm run build)
+web/node_modules/
+web/dist/
+web/public/ort/
+web/public/mediapipe/
+*.log

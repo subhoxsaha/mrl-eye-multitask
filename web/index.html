@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>MRL Eye Multi-Task — WebGPU</title>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="dot" id="status-dot" aria-hidden="true"></span>
+          <h1 id="app-title">MRL Eye Multi-Task</h1>
+          <span class="pill" id="ep-badge">Initializing…</span>
+          <span class="pill muted" id="spec-badge">MobileNetV3-Small · 96×96 · 6 heads</span>
+        </div>
+        <div class="metrics-strip">
+          <span class="metric"><strong id="fps-val">--</strong> FPS</span>
+          <span class="metric"><strong id="infer-val">--</strong> ms</span>
+        </div>
+      </header>
+
+      <div class="banner hidden" id="model-banner" role="status"></div>
+
+      <main class="workspace">
+        <section class="stage-card">
+          <div class="canvas-wrap">
+            <canvas id="stage" width="960" height="540"></canvas>
+            <div class="empty-overlay" id="empty-overlay">
+              <p>Start the webcam for automatic two-eye tracking, or upload an image.</p>
+            </div>
+          </div>
+
+          <div class="controls">
+            <button id="btn-cam" class="primary" type="button">Start Webcam</button>
+            <button id="btn-facing" class="secondary" type="button">Camera: Front</button>
+            <button id="btn-mirror" class="secondary" type="button" aria-pressed="true">Mirror: On</button>
+            <button id="btn-reset" class="secondary" type="button">Reset</button>
+            <label class="upload-btn secondary">
+              Upload Image
+              <input id="file-input" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+        </section>
+
+        <aside class="sidebar">
+          <div class="card">
+            <h2>Model</h2>
+            <div class="model-picker">
+              <select id="model-select" aria-label="Select ONNX model"></select>
+              <label class="upload-btn secondary small-btn" title="Load a local .onnx file in browser">
+                Load .onnx
+                <input id="onnx-input" type="file" accept=".onnx" hidden />
+              </label>
+            </div>
+            <p class="model-desc" id="model-desc">Loading model registry…</p>
+          </div>
+
+          <div class="card">
+            <h2>Eye Crops (96×96)</h2>
+            <div class="crops-grid">
+              <div class="crop-box">
+                <canvas id="crop-left" width="96" height="96"></canvas>
+                <span class="crop-label" id="crop-left-tag">L Eye</span>
+              </div>
+              <div class="crop-box">
+                <canvas id="crop-right" width="96" height="96"></canvas>
+                <span class="crop-label" id="crop-right-tag">R Eye</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Eye State</h2>
+            <div class="eye-readout" id="readout-left">
+              <div class="eye-head"><span>Left Eye</span><strong id="state-left">--</strong></div>
+              <div class="bar"><div class="bar-fill" id="bar-left"></div></div>
+            </div>
+            <div class="eye-readout" id="readout-right">
+              <div class="eye-head"><span>Right Eye</span><strong id="state-right">--</strong></div>
+              <div class="bar"><div class="bar-fill" id="bar-right"></div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Attributes</h2>
+            <dl class="attr-list" id="attr-list">
+              <div><dt>Glasses</dt><dd id="attr-glasses">--</dd></div>
+              <div><dt>Reflection</dt><dd id="attr-reflection">--</dd></div>
+              <div><dt>Lighting</dt><dd id="attr-lighting">--</dd></div>
+              <div><dt>Gender</dt><dd id="attr-gender">--</dd></div>
+              <div><dt>Sensor</dt><dd id="attr-sensor">--</dd></div>
+            </dl>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <video id="webcam" playsinline muted hidden></video>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

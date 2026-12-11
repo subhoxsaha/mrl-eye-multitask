@@ -1,0 +1,11 @@
+torch>=2.2
+torchvision>=0.17
+numpy
+pandas
+Pillow
+scikit-learn
+tqdm
+matplotlib
+opencv-python
+onnx
+onnxruntime

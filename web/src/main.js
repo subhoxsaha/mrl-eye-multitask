@@ -1,0 +1,630 @@
+import "./style.css";
+import * as ort from "onnxruntime-web/webgpu";
+import { BrowserEyeDetector } from "./eyeDetector.js";
+import { EyePreprocessor, IMAGE_SIZE, PLANE_SIZE } from "./preprocess.js";
+
+const TASKS = ["gender", "glasses", "eye_state", "reflection", "lighting", "sensor"];
+const LABEL_NAMES = {
+  gender: { "0": "male", "1": "female" },
+  glasses: { "0": "no", "1": "yes" },
+  eye_state: { "0": "closed", "1": "open" },
+  reflection: { "0": "none", "1": "low", "2": "high" },
+  lighting: { "0": "bad", "1": "good" },
+  sensor: { "1": "RealSense", "2": "IDS", "3": "Aptina" },
+};
+
+const APP_TITLE = import.meta.env.VITE_APP_TITLE || "MRL Eye Multi-Task";
+const PREFERRED_EP = (import.meta.env.VITE_EXECUTION_PROVIDER || "auto").toLowerCase();
+const DEFAULT_MODEL_URL = import.meta.env.VITE_MODEL_URL || "./models/eye_model.onnx";
+const MODELS_MANIFEST_URL = import.meta.env.VITE_MODELS_MANIFEST_URL || "./models/models.json";
+const LABEL_MAPS_URL = import.meta.env.VITE_LABEL_MAPS_URL || "./models/label_maps.json";
+
+const els = {
+  appTitle: document.getElementById("app-title"),
+  dot: document.getElementById("status-dot"),
+  epBadge: document.getElementById("ep-badge"),
+  specBadge: document.getElementById("spec-badge"),
+  banner: document.getElementById("model-banner"),
+  fpsVal: document.getElementById("fps-val"),
+  inferVal: document.getElementById("infer-val"),
+  stage: document.getElementById("stage"),
+  emptyOverlay: document.getElementById("empty-overlay"),
+  btnCam: document.getElementById("btn-cam"),
+  btnFacing: document.getElementById("btn-facing"),
+  btnMirror: document.getElementById("btn-mirror"),
+  btnReset: document.getElementById("btn-reset"),
+  fileInput: document.getElementById("file-input"),
+  onnxInput: document.getElementById("onnx-input"),
+  modelSelect: document.getElementById("model-select"),
+  modelDesc: document.getElementById("model-desc"),
+  video: document.getElementById("webcam"),
+  cropLeft: document.getElementById("crop-left"),
+  cropRight: document.getElementById("crop-right"),
+  cropLeftTag: document.getElementById("crop-left-tag"),
+  cropRightTag: document.getElementById("crop-right-tag"),
+  stateLeft: document.getElementById("state-left"),
+  stateRight: document.getElementById("state-right"),
+  barLeft: document.getElementById("bar-left"),
+  barRight: document.getElementById("bar-right"),
+  attrs: {
+    glasses: document.getElementById("attr-glasses"),
+    reflection: document.getElementById("attr-reflection"),
+    lighting: document.getElementById("attr-lighting"),
+    gender: document.getElementById("attr-gender"),
+    sensor: document.getElementById("attr-sensor"),
+  },
+};
+
+if (els.appTitle) {
+  els.appTitle.textContent = APP_TITLE;
+  document.title = `${APP_TITLE} — WebGPU`;
+}
+
+const stageCtx = els.stage.getContext("2d");
+const workCanvas = document.createElement("canvas");
+const workCtx = workCanvas.getContext("2d");
+
+const detector = new BrowserEyeDetector();
+const preprocessor = new EyePreprocessor(2);
+
+let session = null;
+let sessionBusy = false;
+let activeEP = "none";
+let labelMaps = null;
+let invMaps = null;
+let modelRegistry = [];
+let streaming = false;
+let facingMode = "user";
+let mirror = true;
+let rafId = null;
+let lastFrameT = 0;
+let fpsEma = 0;
+let inferEma = 0;
+let smoothedProbs = {};
+
+function resolveAssetUrl(relPath) {
+  if (/^https?:\/\//i.test(relPath)) return relPath;
+  const base = new URL(import.meta.env.BASE_URL || "./", window.location.href);
+  return new URL(relPath.replace(/^\//, ""), base).href;
+}
+
+function buildInverseMaps(maps) {
+  const out = {};
+  for (const task of TASKS) {
+    out[task] = {};
+    for (const [raw, idx] of Object.entries(maps[task] || {})) {
+      out[task][idx] = raw;
+    }
+  }
+  return out;
+}
+
+function softmax(arr, offset, len) {
+  let max = -Infinity;
+  for (let i = 0; i < len; i++) {
+    if (arr[offset + i] > max) max = arr[offset + i];
+  }
+  const probs = new Float32Array(len);
+  let sum = 0;
+  for (let i = 0; i < len; i++) {
+    const e = Math.exp(arr[offset + i] - max);
+    probs[i] = e;
+    sum += e;
+  }
+  for (let i = 0; i < len; i++) probs[i] /= sum || 1;
+  return probs;
+}
+
+function argmaxInfo(task, probs) {
+  let bestIdx = 0;
+  for (let i = 1; i < probs.length; i++) {
+    if (probs[i] > probs[bestIdx]) bestIdx = i;
+  }
+  const raw = invMaps?.[task]?.[bestIdx] ?? String(bestIdx);
+  const name = LABEL_NAMES[task]?.[raw] ?? raw;
+  return { idx: bestIdx, raw, name, conf: probs[bestIdx] * 100 };
+}
+
+function smoothTaskProbs(side, task, rawProbs) {
+  if (!smoothedProbs[side]) smoothedProbs[side] = {};
+  const prev = smoothedProbs[side][task];
+  if (!prev) {
+    smoothedProbs[side][task] = new Float32Array(rawProbs);
+    return smoothedProbs[side][task];
+  }
+  const alpha = task === "eye_state" ? 0.55 : 0.35;
+  for (let i = 0; i < rawProbs.length; i++) {
+    prev[i] = alpha * rawProbs[i] + (1 - alpha) * prev[i];
+  }
+  return prev;
+}
+
+function drawEyeBox(ctx, rect, label, isOpen) {
+  const { x1, y1, x2, y2 } = rect;
+  const color = isOpen ? "#22e58b" : "#ff9436";
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+
+  const tick = Math.max(8, Math.min(16, (x2 - x1) * 0.25));
+  ctx.lineWidth = 3;
+  const corners = [
+    [x1, y1, 1, 1],
+    [x2, y1, -1, 1],
+    [x1, y2, 1, -1],
+    [x2, y2, -1, -1],
+  ];
+  for (const [px, py, dx, dy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(px + dx * tick, py);
+    ctx.lineTo(px, py);
+    ctx.lineTo(px, py + dy * tick);
+    ctx.stroke();
+  }
+
+  ctx.font = "600 13px Inter, system-ui, sans-serif";
+  const textW = ctx.measureText(label).width;
+  const ly = Math.max(20, y1 - 6);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.86)";
+  ctx.fillRect(x1, ly - 17, textW + 12, 20);
+  ctx.fillStyle = color;
+  ctx.fillText(label, x1 + 6, ly - 3);
+  ctx.restore();
+}
+
+function updateEyeUI(side, info) {
+  const isLeft = side === "left";
+  const stateEl = isLeft ? els.stateLeft : els.stateRight;
+  const barEl = isLeft ? els.barLeft : els.barRight;
+  const cropEl = isLeft ? els.cropLeft : els.cropRight;
+  const tagEl = isLeft ? els.cropLeftTag : els.cropRightTag;
+
+  if (!info) {
+    stateEl.textContent = "--";
+    stateEl.style.color = "";
+    barEl.style.width = "0%";
+    cropEl.style.borderColor = "#191d26";
+    tagEl.textContent = isLeft ? "L Eye" : "R Eye";
+    return;
+  }
+
+  const isOpen = info.raw === "1";
+  const color = isOpen ? "#22e58b" : "#ff9436";
+  stateEl.textContent = `${info.name.toUpperCase()} (${info.conf.toFixed(0)}%)`;
+  stateEl.style.color = color;
+  barEl.style.width = `${info.conf.toFixed(0)}%`;
+  barEl.style.backgroundColor = color;
+  cropEl.style.borderColor = color;
+  tagEl.textContent = `${isLeft ? "L" : "R"}: ${info.name}`;
+}
+
+function clearUnusedCrop(canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+async function runBatchedInference(sourceCanvas, boxes, previews, smooth = true) {
+  if (!session || sessionBusy) return null;
+  const { data, shape } = preprocessor.pack(sourceCanvas, boxes, previews);
+  const inputName = session.inputNames[0];
+  const inputTensor = new ort.Tensor("float32", data, shape);
+
+  const t0 = performance.now();
+  let outputs = {};
+  try {
+    outputs = await session.run({ [inputName]: inputTensor });
+    const inferMs = performance.now() - t0;
+    inferEma = inferEma === 0 ? inferMs : 0.2 * inferMs + 0.8 * inferEma;
+    els.inferVal.textContent = inferEma.toFixed(1);
+
+    const decoded = [];
+    const batch = boxes.length;
+    const outputNames = session.outputNames;
+
+    const buffers = {};
+    for (const name of outputNames) {
+      buffers[name] = await outputs[name].getData();
+    }
+
+    for (let b = 0; b < batch; b++) {
+      const sideKey = batch === 2 ? (b === 0 ? "left" : "right") : "single";
+      const sideResult = {};
+      for (const task of outputNames) {
+        const buf = buffers[task];
+        const numClasses = buf.length / batch;
+        const rawP = softmax(buf, b * numClasses, numClasses);
+        sideResult[task] = smooth ? smoothTaskProbs(sideKey, task, rawP) : rawP;
+      }
+      decoded.push(sideResult);
+    }
+    return decoded;
+  } finally {
+    inputTensor.dispose();
+    for (const out of Object.values(outputs)) {
+      out?.dispose?.();
+    }
+  }
+}
+
+function renderAttributes(decodedList) {
+  const outputNames = session?.outputNames || [];
+  for (const task of ["glasses", "reflection", "lighting", "gender", "sensor"]) {
+    const el = els.attrs[task];
+    if (!el) continue;
+    if (!outputNames.includes(task) || !decodedList || decodedList.length === 0) {
+      el.textContent = "--";
+      continue;
+    }
+    const len = decodedList[0][task].length;
+    const avg = new Float32Array(len);
+    for (const d of decodedList) {
+      for (let i = 0; i < len; i++) avg[i] += d[task][i] / decodedList.length;
+    }
+    const info = argmaxInfo(task, avg);
+    el.textContent = `${info.name} (${info.conf.toFixed(0)}%)`;
+  }
+}
+
+async function createSessionFromSource(source, descriptionText) {
+  sessionBusy = true;
+  els.dot.classList.remove("ready");
+  els.epBadge.textContent = "Loading model…";
+  els.banner.classList.add("hidden");
+
+  try {
+    if (session) {
+      await session.release();
+      session = null;
+    }
+
+    const opts = { graphOptimizationLevel: "all" };
+    const wantWebGPU = PREFERRED_EP === "auto" || PREFERRED_EP === "webgpu";
+
+    if (wantWebGPU && navigator.gpu) {
+      try {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (adapter) {
+          session = await ort.InferenceSession.create(source, {
+            ...opts,
+            executionProviders: ["webgpu"],
+          });
+          activeEP = "WebGPU";
+        }
+      } catch (e) {
+        console.warn("WebGPU EP unavailable, falling back to WASM:", e);
+      }
+    }
+
+    if (!session) {
+      session = await ort.InferenceSession.create(source, {
+        ...opts,
+        executionProviders: ["wasm"],
+      });
+      activeEP = "WASM";
+    }
+
+    const warmup = new ort.Tensor("float32", new Float32Array(2 * 3 * PLANE_SIZE), [2, 3, IMAGE_SIZE, IMAGE_SIZE]);
+    let wOut = {};
+    try {
+      wOut = await session.run({ [session.inputNames[0]]: warmup });
+    } finally {
+      warmup.dispose();
+      for (const t of Object.values(wOut)) t?.dispose?.();
+    }
+
+    inferEma = 0;
+    smoothedProbs = {};
+    els.epBadge.textContent = activeEP;
+    els.specBadge.textContent = `MobileNetV3-Small · ${IMAGE_SIZE}×${IMAGE_SIZE} · ${session.outputNames.length} heads`;
+    els.modelDesc.textContent = descriptionText || "Ready for inference.";
+    els.dot.classList.add("ready");
+  } finally {
+    sessionBusy = false;
+  }
+}
+
+async function discoverModels() {
+  try {
+    const res = await fetch(resolveAssetUrl(MODELS_MANIFEST_URL));
+    if (res.ok) {
+      const json = await res.json();
+      const candidates = Array.isArray(json.models) ? json.models : [];
+      const checked = await Promise.all(
+        candidates.map(async (entry) => {
+          const url = resolveAssetUrl(`models/${entry.file}`);
+          try {
+            const head = await fetch(url, { method: "HEAD" });
+            return { ...entry, url, available: head.ok };
+          } catch {
+            return { ...entry, url, available: false };
+          }
+        }),
+      );
+      return checked;
+    }
+  } catch {
+    // Fallback to default single model URL
+  }
+  const url = resolveAssetUrl(DEFAULT_MODEL_URL);
+  let available = false;
+  try {
+    available = (await fetch(url, { method: "HEAD" })).ok;
+  } catch {
+    available = false;
+  }
+  return [
+    {
+      id: "default",
+      name: "Default ONNX Model",
+      file: "eye_model.onnx",
+      url,
+      description: "Default exported multi-task checkpoint",
+      available,
+    },
+  ];
+}
+
+function populateModelSelect(models) {
+  els.modelSelect.innerHTML = "";
+  for (const m of models) {
+    const opt = document.createElement("option");
+    opt.value = m.id;
+    opt.textContent = m.available ? m.name : `${m.name} (not exported)`;
+    opt.disabled = !m.available;
+    els.modelSelect.appendChild(opt);
+  }
+  const firstAvailable = models.find((m) => m.available);
+  if (firstAvailable) {
+    els.modelSelect.value = firstAvailable.id;
+  }
+  return firstAvailable;
+}
+
+async function initApp() {
+  try {
+    const mapRes = await fetch(resolveAssetUrl(LABEL_MAPS_URL));
+    if (!mapRes.ok) throw new Error("Missing models/label_maps.json");
+    labelMaps = await mapRes.json();
+    invMaps = buildInverseMaps(labelMaps);
+
+    ort.env.wasm.wasmPaths = resolveAssetUrl("ort/");
+    if (!self.crossOriginIsolated) {
+      ort.env.wasm.numThreads = 1;
+    }
+
+    modelRegistry = await discoverModels();
+    const initial = populateModelSelect(modelRegistry);
+    if (!initial) {
+      throw new Error("MODEL_MISSING");
+    }
+
+    await createSessionFromSource(initial.url, initial.description);
+
+    els.epBadge.textContent = `${activeEP} · Loading eye landmarks…`;
+    await detector.init();
+    els.epBadge.textContent = activeEP;
+    els.dot.classList.add("ready");
+  } catch (err) {
+    console.error(err);
+    els.epBadge.textContent = "Setup needed";
+    if (err.message === "MODEL_MISSING") {
+      els.modelDesc.textContent = "No exported .onnx model found in public/models/.";
+      els.banner.innerHTML =
+        `<strong>No ONNX models found in <code>web/public/models/</code>.</strong> Export all checkpoints or use <strong>Load .onnx</strong>:<br>` +
+        `<code>python src/export_web_models.py</code>`;
+    } else {
+      els.banner.textContent = `Initialization error: ${err.message}`;
+    }
+    els.banner.classList.remove("hidden");
+  }
+}
+
+function drawFrameToCanvas(src, width, height, flipX) {
+  if (workCanvas.width !== width || workCanvas.height !== height) {
+    workCanvas.width = width;
+    workCanvas.height = height;
+    els.stage.width = width;
+    els.stage.height = height;
+  }
+  workCtx.save();
+  workCtx.clearRect(0, 0, width, height);
+  if (flipX) {
+    workCtx.translate(width, 0);
+    workCtx.scale(-1, 1);
+  }
+  workCtx.drawImage(src, 0, 0, width, height);
+  workCtx.restore();
+  stageCtx.drawImage(workCanvas, 0, 0);
+}
+
+async function processWebcamFrame() {
+  if (!streaming) return;
+  const now = performance.now();
+  if (lastFrameT > 0) {
+    const inst = 1000 / Math.max(now - lastFrameT, 1);
+    fpsEma = fpsEma === 0 ? inst : 0.15 * inst + 0.85 * fpsEma;
+    els.fpsVal.textContent = fpsEma.toFixed(1);
+  }
+  lastFrameT = now;
+
+  const vw = els.video.videoWidth;
+  const vh = els.video.videoHeight;
+  if (vw > 0 && vh > 0) {
+    drawFrameToCanvas(els.video, vw, vh, mirror);
+    const eyes = await detector.detectVideo(workCanvas, now);
+
+    if (eyes && session && !sessionBusy) {
+      const boxes = [eyes.left, eyes.right];
+      const decoded = await runBatchedInference(workCanvas, boxes, [els.cropLeft, els.cropRight], true);
+      if (decoded) {
+        const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
+        const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
+
+        drawEyeBox(stageCtx, eyes.left, `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, lInfo.raw === "1");
+        drawEyeBox(stageCtx, eyes.right, `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, rInfo.raw === "1");
+        updateEyeUI("left", lInfo);
+        updateEyeUI("right", rInfo);
+        renderAttributes(decoded);
+      }
+    } else if (!eyes) {
+      smoothedProbs = {};
+      updateEyeUI("left", null);
+      updateEyeUI("right", null);
+      clearUnusedCrop(els.cropLeft);
+      clearUnusedCrop(els.cropRight);
+      renderAttributes([]);
+    }
+  }
+
+  if (streaming) {
+    rafId = requestAnimationFrame(processWebcamFrame);
+  }
+}
+
+async function startWebcam() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Webcam API requires HTTPS (or localhost).");
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode },
+    audio: false,
+  });
+  els.video.srcObject = stream;
+  await els.video.play();
+  streaming = true;
+  lastFrameT = 0;
+  fpsEma = 0;
+  detector.reset();
+  smoothedProbs = {};
+  els.emptyOverlay.classList.add("hidden");
+  els.btnCam.textContent = "Stop Webcam";
+  rafId = requestAnimationFrame(processWebcamFrame);
+}
+
+function stopWebcam() {
+  streaming = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = null;
+  const stream = els.video.srcObject;
+  if (stream) {
+    stream.getTracks().forEach((t) => t.stop());
+    els.video.srcObject = null;
+  }
+  els.btnCam.textContent = "Start Webcam";
+}
+
+async function handleImageUpload(file) {
+  if (!file || !session) return;
+  stopWebcam();
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+  URL.revokeObjectURL(img.src);
+
+  drawFrameToCanvas(img, img.naturalWidth, img.naturalHeight, false);
+  els.emptyOverlay.classList.add("hidden");
+
+  const eyes = await detector.detectImage(workCanvas);
+  if (eyes) {
+    const decoded = await runBatchedInference(workCanvas, [eyes.left, eyes.right], [els.cropLeft, els.cropRight], false);
+    if (decoded) {
+      const lInfo = argmaxInfo("eye_state", decoded[0].eye_state);
+      const rInfo = argmaxInfo("eye_state", decoded[1].eye_state);
+      drawEyeBox(stageCtx, eyes.left, `L: ${lInfo.name.toUpperCase()} ${lInfo.conf.toFixed(0)}%`, lInfo.raw === "1");
+      drawEyeBox(stageCtx, eyes.right, `R: ${rInfo.name.toUpperCase()} ${rInfo.conf.toFixed(0)}%`, rInfo.raw === "1");
+      updateEyeUI("left", lInfo);
+      updateEyeUI("right", rInfo);
+      renderAttributes(decoded);
+    }
+  } else {
+    const fullBox = { x1: 0, y1: 0, x2: workCanvas.width, y2: workCanvas.height };
+    const decoded = await runBatchedInference(workCanvas, [fullBox], [els.cropLeft], false);
+    if (decoded) {
+      const info = argmaxInfo("eye_state", decoded[0].eye_state);
+      updateEyeUI("left", info);
+      updateEyeUI("right", null);
+      clearUnusedCrop(els.cropRight);
+      renderAttributes(decoded);
+    }
+  }
+}
+
+els.btnCam.addEventListener("click", () => {
+  if (streaming) stopWebcam();
+  else startWebcam().catch((err) => {
+    els.banner.textContent = `Camera error: ${err.message}`;
+    els.banner.classList.remove("hidden");
+  });
+});
+
+els.btnFacing.addEventListener("click", async () => {
+  facingMode = facingMode === "user" ? "environment" : "user";
+  mirror = facingMode === "user";
+  els.btnFacing.textContent = `Camera: ${facingMode === "user" ? "Front" : "Rear"}`;
+  els.btnMirror.textContent = `Mirror: ${mirror ? "On" : "Off"}`;
+  els.btnMirror.setAttribute("aria-pressed", String(mirror));
+  if (streaming) {
+    stopWebcam();
+    await startWebcam().catch((err) => {
+      els.banner.textContent = `Camera error: ${err.message}`;
+      els.banner.classList.remove("hidden");
+    });
+  }
+});
+
+els.btnMirror.addEventListener("click", () => {
+  mirror = !mirror;
+  els.btnMirror.textContent = `Mirror: ${mirror ? "On" : "Off"}`;
+  els.btnMirror.setAttribute("aria-pressed", String(mirror));
+  detector.reset();
+  smoothedProbs = {};
+});
+
+els.btnReset.addEventListener("click", () => {
+  detector.reset();
+  smoothedProbs = {};
+});
+
+els.modelSelect.addEventListener("change", async (e) => {
+  const chosen = modelRegistry.find((m) => m.id === e.target.value);
+  if (!chosen || !chosen.available) return;
+  try {
+    await createSessionFromSource(chosen.url, chosen.description);
+    if (!detector.landmarker) await detector.init();
+  } catch (err) {
+    els.banner.textContent = `Failed to load model ${chosen.name}: ${err.message}`;
+    els.banner.classList.remove("hidden");
+  }
+});
+
+els.onnxInput.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await createSessionFromSource(bytes, `Local file: ${file.name} (${(bytes.byteLength / 1e6).toFixed(2)} MB)`);
+    if (!detector.landmarker) await detector.init();
+    const customOpt = document.createElement("option");
+    customOpt.value = "__custom__";
+    customOpt.textContent = `Local: ${file.name}`;
+    const existing = els.modelSelect.querySelector('option[value="__custom__"]');
+    if (existing) existing.remove();
+    els.modelSelect.appendChild(customOpt);
+    els.modelSelect.value = "__custom__";
+  } catch (err) {
+    els.banner.textContent = `Failed to load local ONNX file: ${err.message}`;
+    els.banner.classList.remove("hidden");
+  }
+});
+
+els.fileInput.addEventListener("change", (e) => {
+  handleImageUpload(e.target.files?.[0]).catch((err) => {
+    els.banner.textContent = `Image error: ${err.message}`;
+    els.banner.classList.remove("hidden");
+  });
+  e.target.value = "";
+});
+
+initApp();

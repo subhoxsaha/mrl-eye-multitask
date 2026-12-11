@@ -1,0 +1,232 @@
+import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+
+const MEDIAPIPE_WASM_CDN =
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
+const DEFAULT_LANDMARKER_URL =
+  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+function resolveAssetUrl(relPath) {
+  if (/^https?:\/\//i.test(relPath)) return relPath;
+  const base = new URL(import.meta.env.BASE_URL || "./", window.location.href);
+  return new URL(relPath.replace(/^\//, ""), base).href;
+}
+
+function getLandmarkerModelUrl() {
+  const override = import.meta.env.VITE_FACE_LANDMARKER_URL;
+  return override ? resolveAssetUrl(override) : DEFAULT_LANDMARKER_URL;
+}
+
+// MediaPipe Face Mesh landmark indices for eye contours & corners
+const EYE_LANDMARKS = {
+  A: {
+    corners: [33, 133],
+    contour: [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
+  },
+  B: {
+    corners: [362, 263],
+    contour: [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398],
+  },
+};
+
+class LowPass {
+  constructor() {
+    this.y = null;
+  }
+  apply(x, alpha) {
+    if (this.y === null) {
+      this.y = x;
+    } else {
+      this.y = alpha * x + (1 - alpha) * this.y;
+    }
+    return this.y;
+  }
+}
+
+class OneEuroFilter {
+  constructor(minCutoff = 1.1, beta = 0.035, dCutoff = 1.0) {
+    this.minCutoff = minCutoff;
+    this.beta = beta;
+    this.dCutoff = dCutoff;
+    this.xFilt = new LowPass();
+    this.dxFilt = new LowPass();
+    this.lastT = null;
+  }
+
+  static alpha(cutoff, dt) {
+    const tau = 1 / (2 * Math.PI * Math.max(cutoff, 1e-4));
+    return 1 / (1 + tau / Math.max(dt, 1e-4));
+  }
+
+  filter(x, tSec) {
+    if (this.lastT === null) {
+      this.lastT = tSec;
+      this.dxFilt.apply(0, 1);
+      return this.xFilt.apply(x, 1);
+    }
+    const dt = Math.max(tSec - this.lastT, 1e-3);
+    this.lastT = tSec;
+    const dx = (x - this.xFilt.y) / dt;
+    const edx = this.dxFilt.apply(dx, OneEuroFilter.alpha(this.dCutoff, dt));
+    const cutoff = this.minCutoff + this.beta * Math.abs(edx);
+    return this.xFilt.apply(x, OneEuroFilter.alpha(cutoff, dt));
+  }
+}
+
+class EyeBoxSmoother {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.cx = new OneEuroFilter(1.2, 0.04);
+    this.cy = new OneEuroFilter(1.2, 0.04);
+    this.size = new OneEuroFilter(0.35, 0.01);
+  }
+  update(cx, cy, size, tSec) {
+    return {
+      cx: this.cx.filter(cx, tSec),
+      cy: this.cy.filter(cy, tSec),
+      size: this.size.filter(size, tSec),
+    };
+  }
+}
+
+function squareFromLandmarks(landmarks, spec, width, height) {
+  const c0 = landmarks[spec.corners[0]];
+  const c1 = landmarks[spec.corners[1]];
+  const span = Math.hypot((c1.x - c0.x) * width, (c1.y - c0.y) * height);
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const idx of spec.contour) {
+    const px = landmarks[idx].x * width;
+    const py = landmarks[idx].y * height;
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+
+  const cx = 0.5 * (minX + maxX);
+  const cy = 0.5 * (minY + maxY);
+  // Corner span keeps square crop size stable even when eyelids close
+  const size = Math.max(24, span * 1.6, (maxX - minX) * 1.45, (maxY - minY) * 2.2);
+  return { cx, cy, size };
+}
+
+function toClampedRect(cx, cy, size, width, height) {
+  const half = size * 0.5;
+  const x1 = Math.max(0, Math.round(cx - half));
+  const y1 = Math.max(0, Math.round(cy - half));
+  const x2 = Math.min(width, Math.round(cx + half));
+  const y2 = Math.min(height, Math.round(cy + half));
+  return { x1, y1, x2, y2 };
+}
+
+export class BrowserEyeDetector {
+  constructor() {
+    this.landmarker = null;
+    this.mode = "VIDEO";
+    this.missedFrames = 0;
+    this.smoothers = {
+      left: new EyeBoxSmoother(),
+      right: new EyeBoxSmoother(),
+    };
+  }
+
+  async init() {
+    let vision;
+    try {
+      vision = await FilesetResolver.forVisionTasks(resolveAssetUrl("mediapipe/wasm"));
+    } catch {
+      vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_CDN);
+    }
+    const modelAssetPath = getLandmarkerModelUrl();
+    try {
+      this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath,
+          delegate: "GPU",
+        },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+    } catch {
+      this.landmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath,
+          delegate: "CPU",
+        },
+        runningMode: "VIDEO",
+        numFaces: 1,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      });
+    }
+    this.mode = "VIDEO";
+  }
+
+  reset() {
+    this.missedFrames = 0;
+    this.smoothers.left.reset();
+    this.smoothers.right.reset();
+  }
+
+  async detectVideo(canvas, timestampMs) {
+    if (!this.landmarker) return null;
+    if (this.mode !== "VIDEO") {
+      await this.landmarker.setOptions({ runningMode: "VIDEO" });
+      this.mode = "VIDEO";
+    }
+    const res = this.landmarker.detectForVideo(canvas, timestampMs);
+    if (!res.faceLandmarks || res.faceLandmarks.length === 0) {
+      this.missedFrames += 1;
+      if (this.missedFrames > 10) {
+        this.reset();
+      }
+      return null;
+    }
+
+    this.missedFrames = 0;
+    const lm = res.faceLandmarks[0];
+    const w = canvas.width;
+    const h = canvas.height;
+    const rawA = squareFromLandmarks(lm, EYE_LANDMARKS.A, w, h);
+    const rawB = squareFromLandmarks(lm, EYE_LANDMARKS.B, w, h);
+    const [rawLeft, rawRight] = rawA.cx <= rawB.cx ? [rawA, rawB] : [rawB, rawA];
+
+    const tSec = timestampMs / 1000.0;
+    const smLeft = this.smoothers.left.update(rawLeft.cx, rawLeft.cy, rawLeft.size, tSec);
+    const smRight = this.smoothers.right.update(rawRight.cx, rawRight.cy, rawRight.size, tSec);
+
+    return {
+      left: toClampedRect(smLeft.cx, smLeft.cy, smLeft.size, w, h),
+      right: toClampedRect(smRight.cx, smRight.cy, smRight.size, w, h),
+    };
+  }
+
+  async detectImage(canvas) {
+    if (!this.landmarker) return null;
+    if (this.mode !== "IMAGE") {
+      await this.landmarker.setOptions({ runningMode: "IMAGE" });
+      this.mode = "IMAGE";
+    }
+    const res = this.landmarker.detect(canvas);
+    if (!res.faceLandmarks || res.faceLandmarks.length === 0) {
+      return null;
+    }
+    const lm = res.faceLandmarks[0];
+    const w = canvas.width;
+    const h = canvas.height;
+    const rawA = squareFromLandmarks(lm, EYE_LANDMARKS.A, w, h);
+    const rawB = squareFromLandmarks(lm, EYE_LANDMARKS.B, w, h);
+    const [rawLeft, rawRight] = rawA.cx <= rawB.cx ? [rawA, rawB] : [rawB, rawA];
+    return {
+      left: toClampedRect(rawLeft.cx, rawLeft.cy, rawLeft.size, w, h),
+      right: toClampedRect(rawRight.cx, rawRight.cy, rawRight.size, w, h),
+    };
+  }
+}

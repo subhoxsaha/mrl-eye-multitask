@@ -1,0 +1,28 @@
+{
+  "models": [
+    {
+      "id": "experiment_v2_best",
+      "name": "Experiment v2 (Best \u00b7 Ep 5 \u00b7 97.3% Val)",
+      "file": "eye_model.onnx",
+      "description": "Balanced subject split, eye_state-monitored checkpoint"
+    },
+    {
+      "id": "experiment_60_best",
+      "name": "Experiment 60-Epoch (Best \u00b7 Ep 5)",
+      "file": "eye_model_60ep_best.onnx",
+      "description": "60-epoch run best eye_state checkpoint"
+    },
+    {
+      "id": "experiment_60_last",
+      "name": "Experiment 60-Epoch (Final \u00b7 Ep 50)",
+      "file": "eye_model_60ep_last.onnx",
+      "description": "Final epoch checkpoint from 60-epoch schedule"
+    },
+    {
+      "id": "experiment_v1_best",
+      "name": "Baseline v1 (Ep 1)",
+      "file": "eye_model_v1.onnx",
+      "description": "Initial baseline run checkpoint"
+    }
+  ]
+}
